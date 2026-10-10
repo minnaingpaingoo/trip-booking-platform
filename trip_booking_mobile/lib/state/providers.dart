@@ -5,6 +5,7 @@ import '../data/repositories/booking_repository.dart';
 import '../data/models/category_model.dart';
 import '../data/models/package_model.dart';
 import '../data/models/advertisement_model.dart';
+import '../data/models/subcategory_model.dart';
 import '../data/models/booking_model.dart';
 
 // Repositories
@@ -58,6 +59,16 @@ final featuredPackagesProvider = FutureProvider<List<PackageModel>>((ref) async 
 
 final advertisementsProvider = FutureProvider<List<AdvertisementModel>>((ref) async {
   return ref.watch(packageRepositoryProvider).getAdvertisements();
+});
+
+final subcategoriesProvider =
+    FutureProvider.family<List<SubcategoryModel>, int>((ref, categoryId) async {
+  return ref.watch(packageRepositoryProvider).getSubcategories(categoryId);
+});
+
+final packagesBySubcategoryProvider =
+    FutureProvider.family<List<PackageModel>, int>((ref, subcategoryId) async {
+  return ref.watch(packageRepositoryProvider).getPackagesBySubcategory(subcategoryId);
 });
 
 // Bookings List Notifier
