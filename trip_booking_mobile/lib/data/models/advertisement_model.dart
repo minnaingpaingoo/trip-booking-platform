@@ -13,6 +13,12 @@ class AdvertisementModel {
     this.details,
   });
 
+  String? get pictureUrl {
+    if (picture.isEmpty) return null;
+    if (picture.startsWith('http://') || picture.startsWith('https://')) return picture;
+    return 'https://qzfvfypclmrvojiblusw.supabase.co/storage/v1/object/public/advertisements/$picture';
+  }
+
   factory AdvertisementModel.fromJson(Map<String, dynamic> json) {
     return AdvertisementModel(
       id: json['id'] as int,

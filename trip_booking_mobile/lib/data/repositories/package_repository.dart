@@ -119,6 +119,8 @@ class PackageRepository {
         );
   }
 
+  Future<CarPriceModel?> getCarPriceByPackage(int packageId) => getCarPrice(packageId);
+
   /// 6. Fetch Scheduled Trip Dates for Regular Tour Package
   Future<List<TripDateModel>> getTripDates(int packageId) async {
     if (_client != null) {
@@ -146,6 +148,8 @@ class PackageRepository {
     }
     return dates;
   }
+
+  Future<List<TripDateModel>> getTripDatesByPackage(int packageId) => getTripDates(packageId);
 
   /// 7. Fetch Advertisements
   Future<List<AdvertisementModel>> getAdvertisements() async {
@@ -280,4 +284,312 @@ class PackageRepository {
     AdvertisementModel(id: 12, title: 'Alexandre Christie Watches', companyName: 'Alexandre Christie', picture: 'ac watch upd.jpg'),
     AdvertisementModel(id: 15, title: 'Royal-D Energy Drink', companyName: 'Royal-D', picture: 'Royal D upd.png'),
   ];
+
+  // ==========================================
+  // Admin CRUD Methods
+  // ==========================================
+
+  /// Fetch all subcategories across all categories
+  Future<List<SubcategoryModel>> getAllSubcategories() async {
+    if (_client != null) {
+      try {
+        final data = await _client!.from('subcategories').select().order('id');
+        return (data as List).map((e) => SubcategoryModel.fromJson(e)).toList();
+      } catch (e) {
+        debugPrint('getAllSubcategories error: $e');
+      }
+    }
+    return List.from(_fallbackSubcategories);
+  }
+
+  /// Package: Create
+  Future<PackageModel> createPackage(PackageModel package) async {
+    if (_client != null) {
+      try {
+        final payload = {
+          'name': package.name,
+          'category_id': package.categoryId,
+          'subcategory_id': package.subcategoryId,
+          'price': package.price,
+          'picture1': package.picture1,
+          'picture2': package.picture2,
+          'picture3': package.picture3,
+          'detail': package.detail,
+          'no_of_days': package.noOfDays,
+        };
+        final data = await _client!.from('packages').insert(payload).select().single();
+        return PackageModel.fromJson(data);
+      } catch (e) {
+        debugPrint('createPackage error: $e');
+      }
+    }
+    final newPkg = PackageModel(
+      id: DateTime.now().millisecondsSinceEpoch % 100000,
+      name: package.name,
+      categoryId: package.categoryId,
+      subcategoryId: package.subcategoryId,
+      price: package.price,
+      picture1: package.picture1,
+      picture2: package.picture2,
+      picture3: package.picture3,
+      detail: package.detail,
+      noOfDays: package.noOfDays,
+    );
+    _fallbackPackages.add(newPkg);
+    return newPkg;
+  }
+
+  /// Package: Update
+  Future<bool> updatePackage(PackageModel package) async {
+    if (_client != null) {
+      try {
+        await _client!.from('packages').update({
+          'name': package.name,
+          'category_id': package.categoryId,
+          'subcategory_id': package.subcategoryId,
+          'price': package.price,
+          'picture1': package.picture1,
+          'picture2': package.picture2,
+          'picture3': package.picture3,
+          'detail': package.detail,
+          'no_of_days': package.noOfDays,
+        }).eq('id', package.id);
+        return true;
+      } catch (e) {
+        debugPrint('updatePackage error: $e');
+      }
+    }
+    final index = _fallbackPackages.indexWhere((p) => p.id == package.id);
+    if (index != -1) {
+      _fallbackPackages[index] = package;
+      return true;
+    }
+    return false;
+  }
+
+  /// Package: Delete
+  Future<bool> deletePackage(int packageId) async {
+    if (_client != null) {
+      try {
+        await _client!.from('packages').delete().eq('id', packageId);
+        return true;
+      } catch (e) {
+        debugPrint('deletePackage error: $e');
+      }
+    }
+    _fallbackPackages.removeWhere((p) => p.id == packageId);
+    return true;
+  }
+
+  /// Category: Create
+  Future<CategoryModel> createCategory(String name) async {
+    if (_client != null) {
+      try {
+        final data = await _client!.from('categories').insert({'name': name}).select().single();
+        return CategoryModel.fromJson(data);
+      } catch (e) {
+        debugPrint('createCategory error: $e');
+      }
+    }
+    final newCat = CategoryModel(id: DateTime.now().millisecondsSinceEpoch % 10000, name: name);
+    _fallbackCategories.add(newCat);
+    return newCat;
+  }
+
+  /// Category: Update
+  Future<bool> updateCategory(int id, String name) async {
+    if (_client != null) {
+      try {
+        await _client!.from('categories').update({'name': name}).eq('id', id);
+        return true;
+      } catch (e) {
+        debugPrint('updateCategory error: $e');
+      }
+    }
+    final index = _fallbackCategories.indexWhere((c) => c.id == id);
+    if (index != -1) {
+      _fallbackCategories[index] = CategoryModel(id: id, name: name);
+      return true;
+    }
+    return false;
+  }
+
+  /// Category: Delete
+  Future<bool> deleteCategory(int id) async {
+    if (_client != null) {
+      try {
+        await _client!.from('categories').delete().eq('id', id);
+        return true;
+      } catch (e) {
+        debugPrint('deleteCategory error: $e');
+      }
+    }
+    _fallbackCategories.removeWhere((c) => c.id == id);
+    return true;
+  }
+
+  /// Subcategory: Create
+  Future<SubcategoryModel> createSubcategory(SubcategoryModel subcat) async {
+    if (_client != null) {
+      try {
+        final payload = {
+          'name': subcat.name,
+          'category_id': subcat.categoryId,
+          'picture': subcat.picture,
+          'detail': subcat.detail,
+        };
+        final data = await _client!.from('subcategories').insert(payload).select().single();
+        return SubcategoryModel.fromJson(data);
+      } catch (e) {
+        debugPrint('createSubcategory error: $e');
+      }
+    }
+    final newSub = SubcategoryModel(
+      id: DateTime.now().millisecondsSinceEpoch % 10000,
+      name: subcat.name,
+      categoryId: subcat.categoryId,
+      picture: subcat.picture,
+      detail: subcat.detail,
+    );
+    _fallbackSubcategories.add(newSub);
+    return newSub;
+  }
+
+  /// Subcategory: Update
+  Future<bool> updateSubcategory(SubcategoryModel subcat) async {
+    if (_client != null) {
+      try {
+        await _client!.from('subcategories').update({
+          'name': subcat.name,
+          'category_id': subcat.categoryId,
+          'picture': subcat.picture,
+          'detail': subcat.detail,
+        }).eq('id', subcat.id);
+        return true;
+      } catch (e) {
+        debugPrint('updateSubcategory error: $e');
+      }
+    }
+    final index = _fallbackSubcategories.indexWhere((s) => s.id == subcat.id);
+    if (index != -1) {
+      _fallbackSubcategories[index] = subcat;
+      return true;
+    }
+    return false;
+  }
+
+  /// Subcategory: Delete
+  Future<bool> deleteSubcategory(int id) async {
+    if (_client != null) {
+      try {
+        await _client!.from('subcategories').delete().eq('id', id);
+        return true;
+      } catch (e) {
+        debugPrint('deleteSubcategory error: $e');
+      }
+    }
+    _fallbackSubcategories.removeWhere((s) => s.id == id);
+    return true;
+  }
+
+  /// Car Price: Save (Insert or Update)
+  Future<bool> saveCarPrice(CarPriceModel carPrice) async {
+    if (_client != null) {
+      try {
+        final payload = {
+          'package_id': carPrice.packageId,
+          'car1_price': carPrice.car1Price,
+          'car2_price': carPrice.car2Price,
+          'car3_price': carPrice.car3Price,
+        };
+        if (carPrice.id > 0) {
+          await _client!.from('car_prices').update(payload).eq('id', carPrice.id);
+        } else {
+          await _client!.from('car_prices').insert(payload);
+        }
+        return true;
+      } catch (e) {
+        debugPrint('saveCarPrice error: $e');
+      }
+    }
+    final index = _fallbackCarPrices.indexWhere((c) => c.packageId == carPrice.packageId);
+    if (index != -1) {
+      _fallbackCarPrices[index] = carPrice;
+    } else {
+      _fallbackCarPrices.add(carPrice);
+    }
+    return true;
+  }
+
+  /// Trip Date: Create
+  Future<bool> createTripDate(int packageId, String departureDate) async {
+    if (_client != null) {
+      try {
+        await _client!.from('trip_dates').insert({
+          'package_id': packageId,
+          'departure_date': departureDate,
+        });
+        return true;
+      } catch (e) {
+        debugPrint('createTripDate error: $e');
+      }
+    }
+    _fallbackTripDates.add(TripDateModel(
+      id: DateTime.now().millisecondsSinceEpoch % 10000,
+      packageId: packageId,
+      departureDate: departureDate,
+    ));
+    return true;
+  }
+
+  /// Trip Date: Delete
+  Future<bool> deleteTripDate(int id) async {
+    if (_client != null) {
+      try {
+        await _client!.from('trip_dates').delete().eq('id', id);
+        return true;
+      } catch (e) {
+        debugPrint('deleteTripDate error: $e');
+      }
+    }
+    _fallbackTripDates.removeWhere((d) => d.id == id);
+    return true;
+  }
+
+  /// Advertisement: Create
+  Future<bool> createAdvertisement(String title, String companyName, String picture) async {
+    if (_client != null) {
+      try {
+        await _client!.from('advertisements').insert({
+          'title': title,
+          'company_name': companyName,
+          'picture': picture,
+        });
+        return true;
+      } catch (e) {
+        debugPrint('createAdvertisement error: $e');
+      }
+    }
+    _fallbackAds.add(AdvertisementModel(
+      id: DateTime.now().millisecondsSinceEpoch % 10000,
+      title: title,
+      companyName: companyName,
+      picture: picture,
+    ));
+    return true;
+  }
+
+  /// Advertisement: Delete
+  Future<bool> deleteAdvertisement(int id) async {
+    if (_client != null) {
+      try {
+        await _client!.from('advertisements').delete().eq('id', id);
+        return true;
+      } catch (e) {
+        debugPrint('deleteAdvertisement error: $e');
+      }
+    }
+    _fallbackAds.removeWhere((a) => a.id == id);
+    return true;
+  }
 }

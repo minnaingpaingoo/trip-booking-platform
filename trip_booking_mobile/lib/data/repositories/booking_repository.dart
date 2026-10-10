@@ -161,4 +161,76 @@ class BookingRepository {
     }
     return false;
   }
+
+  /// Admin: Fetch all bookings across all users
+  Future<List<BookingModel>> getAllBookingsAdmin() async {
+    if (_client != null) {
+      try {
+        final data = await _client!
+            .from('bookings')
+            .select()
+            .order('id', ascending: false);
+        return (data as List).map((e) => BookingModel.fromJson(e)).toList();
+      } catch (e) {
+        // Fallback to local
+      }
+    }
+    return List.from(_localBookings);
+  }
+
+  /// Admin: Update booking status (1 = Confirmed, 2 = Cancelled, 0 = Pending)
+  Future<bool> updateBookingStatusAdmin(int bookingId, int status, {String cancelBy = 'a'}) async {
+    if (_client != null) {
+      try {
+        await _client!.from('bookings').update({
+          'status': status,
+          'cancel_by': status == 2 ? cancelBy : null,
+          'updated_at': DateTime.now().toIso8601String(),
+        }).eq('id', bookingId);
+      } catch (e) {
+        // Fallback
+      }
+    }
+
+    final index = _localBookings.indexWhere((b) => b.id == bookingId);
+    if (index != -1) {
+      final old = _localBookings[index];
+      _localBookings[index] = BookingModel(
+        id: old.id,
+        userId: old.userId,
+        name: old.name,
+        email: old.email,
+        phone: old.phone,
+        packageId: old.packageId,
+        packageName: old.packageName,
+        price: old.price,
+        quantity: old.quantity,
+        carPrice: old.carPrice,
+        totalPrice: old.totalPrice,
+        departureDate: old.departureDate,
+        arrivalDate: old.arrivalDate,
+        bookingDate: old.bookingDate,
+        message: old.message,
+        signatureUrl: old.signatureUrl,
+        status: status,
+        cancelBy: status == 2 ? cancelBy : null,
+      );
+      return true;
+    }
+    return false;
+  }
+
+  /// Admin: Delete a booking record
+  Future<bool> deleteBookingAdmin(int bookingId) async {
+    if (_client != null) {
+      try {
+        await _client!.from('bookings').delete().eq('id', bookingId);
+      } catch (e) {
+        // Fallback
+      }
+    }
+
+    _localBookings.removeWhere((b) => b.id == bookingId);
+    return true;
+  }
 }

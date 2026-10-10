@@ -4,6 +4,7 @@ import '../../../state/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/config/supabase_config.dart';
 import '../auth/login_screen.dart';
+import '../admin/admin_dashboard_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -173,6 +174,36 @@ class ProfileScreen extends ConsumerWidget {
             ),
 
             const SizedBox(height: 24),
+
+            // Admin Dashboard Portal Card
+            Card(
+              elevation: 1.5,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [AppTheme.primaryDark, AppTheme.primary],
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.admin_panel_settings, color: Colors.white, size: 22),
+                ),
+                title: const Text('Admin Dashboard Portal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                subtitle: const Text('Manage bookings, packages, categories & rates', style: TextStyle(fontSize: 12)),
+                trailing: const Icon(Icons.arrow_forward_ios, size: 14),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AdminDashboardScreen()),
+                  );
+                },
+              ),
+            ),
+
+            const SizedBox(height: 16),
 
             // Agency Support Card
             Card(
