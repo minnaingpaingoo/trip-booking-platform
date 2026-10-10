@@ -1,0 +1,283 @@
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../core/config/supabase_config.dart';
+import '../models/category_model.dart';
+import '../models/subcategory_model.dart';
+import '../models/package_model.dart';
+import '../models/car_price_model.dart';
+import '../models/trip_date_model.dart';
+import '../models/advertisement_model.dart';
+
+class PackageRepository {
+  SupabaseClient? get _client {
+    if (!SupabaseConfig.isConfigured) return null;
+    return Supabase.instance.client;
+  }
+
+  /// 1. Fetch Categories
+  Future<List<CategoryModel>> getCategories() async {
+    if (_client != null) {
+      try {
+        final data = await _client!.from('categories').select().order('id');
+        final list = (data as List).map((e) => CategoryModel.fromJson(e)).toList();
+        if (list.isNotEmpty) {
+          debugPrint('[PackageRepository] Fetched ${list.length} categories from Supabase');
+          return list;
+        }
+      } catch (e) {
+        debugPrint('[PackageRepository] getCategories error: $e');
+      }
+    }
+
+    return _fallbackCategories;
+  }
+
+  /// 2. Fetch Subcategories by Category
+  Future<List<SubcategoryModel>> getSubcategories(int categoryId) async {
+    if (_client != null) {
+      try {
+        final data = await _client!
+            .from('subcategories')
+            .select()
+            .eq('category_id', categoryId)
+            .order('id');
+        final list = (data as List).map((e) => SubcategoryModel.fromJson(e)).toList();
+        if (list.isNotEmpty) {
+          debugPrint('[PackageRepository] Fetched ${list.length} subcategories for category $categoryId from Supabase');
+          return list;
+        }
+      } catch (e) {
+        debugPrint('[PackageRepository] getSubcategories error: $e');
+      }
+    }
+
+    return _fallbackSubcategories
+        .where((s) => s.categoryId == categoryId)
+        .toList();
+  }
+
+  /// 3. Fetch Packages by Subcategory
+  Future<List<PackageModel>> getPackagesBySubcategory(int subcategoryId) async {
+    if (_client != null) {
+      try {
+        final data = await _client!
+            .from('packages')
+            .select()
+            .eq('subcategory_id', subcategoryId)
+            .order('id');
+        final list = (data as List).map((e) => PackageModel.fromJson(e)).toList();
+        if (list.isNotEmpty) {
+          debugPrint('[PackageRepository] Fetched ${list.length} packages for subcategory $subcategoryId from Supabase');
+          return list;
+        }
+      } catch (e) {
+        debugPrint('[PackageRepository] getPackagesBySubcategory error: $e');
+      }
+    }
+
+    return _fallbackPackages
+        .where((p) => p.subcategoryId == subcategoryId)
+        .toList();
+  }
+
+  /// 4. Fetch All Featured Packages
+  Future<List<PackageModel>> getFeaturedPackages() async {
+    if (_client != null) {
+      try {
+        final data = await _client!.from('packages').select().limit(8);
+        final list = (data as List).map((e) => PackageModel.fromJson(e)).toList();
+        if (list.isNotEmpty) {
+          debugPrint('[PackageRepository] Fetched ${list.length} featured packages from Supabase');
+          return list;
+        }
+      } catch (e) {
+        debugPrint('[PackageRepository] getFeaturedPackages error: $e');
+      }
+    }
+
+    return _fallbackPackages;
+  }
+
+  /// 5. Fetch Car Prices for Family Tour Package
+  Future<CarPriceModel?> getCarPrice(int packageId) async {
+    if (_client != null) {
+      try {
+        final data = await _client!
+            .from('car_prices')
+            .select()
+            .eq('package_id', packageId)
+            .maybeSingle();
+        if (data != null) return CarPriceModel.fromJson(data);
+      } catch (e) {
+        // Fallback
+      }
+    }
+
+    return _fallbackCarPrices.cast<CarPriceModel?>().firstWhere(
+          (c) => c?.packageId == packageId,
+          orElse: () => null,
+        );
+  }
+
+  /// 6. Fetch Scheduled Trip Dates for Regular Tour Package
+  Future<List<TripDateModel>> getTripDates(int packageId) async {
+    if (_client != null) {
+      try {
+        final data = await _client!
+            .from('trip_dates')
+            .select()
+            .eq('package_id', packageId)
+            .order('departure_date');
+        return (data as List).map((e) => TripDateModel.fromJson(e)).toList();
+      } catch (e) {
+        // Fallback
+      }
+    }
+
+    final dates = _fallbackTripDates.where((d) => d.packageId == packageId).toList();
+    if (dates.isEmpty) {
+      // Default future dates if none explicitly configured
+      final now = DateTime.now();
+      return [
+        TripDateModel(id: 1, packageId: packageId, departureDate: _formatDate(now.add(const Duration(days: 7)))),
+        TripDateModel(id: 2, packageId: packageId, departureDate: _formatDate(now.add(const Duration(days: 14)))),
+        TripDateModel(id: 3, packageId: packageId, departureDate: _formatDate(now.add(const Duration(days: 21)))),
+      ];
+    }
+    return dates;
+  }
+
+  /// 7. Fetch Advertisements
+  Future<List<AdvertisementModel>> getAdvertisements() async {
+    if (_client != null) {
+      try {
+        final data = await _client!.from('advertisements').select().limit(5);
+        return (data as List).map((e) => AdvertisementModel.fromJson(e)).toList();
+      } catch (e) {
+        // Fallback
+      }
+    }
+
+    return _fallbackAds;
+  }
+
+  static String _formatDate(DateTime dt) =>
+      "${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}";
+
+  // ==========================================
+  // Fallback Local Data (from trip.sql)
+  // ==========================================
+  static final List<CategoryModel> _fallbackCategories = [
+    CategoryModel(id: 1, name: 'Family Tours'),
+    CategoryModel(id: 2, name: 'Hiking Tours'),
+    CategoryModel(id: 3, name: 'Beach Relax Tours'),
+    CategoryModel(id: 4, name: 'Special Event Tours'),
+    CategoryModel(id: 5, name: 'Island Tours'),
+  ];
+
+  static final List<SubcategoryModel> _fallbackSubcategories = [
+    SubcategoryModel(id: 11, name: 'Family Tours in Kachin State', categoryId: 1, detail: 'Kachin State'),
+    SubcategoryModel(id: 12, name: 'Family Tours in Mon State', categoryId: 1, detail: 'Mon State'),
+    SubcategoryModel(id: 13, name: 'Family Tours in Kayin State', categoryId: 1, detail: 'Kayin State'),
+    SubcategoryModel(id: 14, name: 'Family Tours in Mandalay Region', categoryId: 1, detail: 'Mandalay Region'),
+    SubcategoryModel(id: 15, name: 'Family Tours in Sagaing Region', categoryId: 1, detail: 'Sagaing Region'),
+    SubcategoryModel(id: 16, name: 'Hiking Tours in Kayin State', categoryId: 2, detail: 'Kayin State'),
+    SubcategoryModel(id: 17, name: 'Hiking Tours in Mon State', categoryId: 2, detail: 'Mon State'),
+    SubcategoryModel(id: 18, name: 'Special Event Tours in Shan State', categoryId: 4, detail: 'Shan State'),
+    SubcategoryModel(id: 19, name: 'Special Event Tours in Mandalay', categoryId: 4, detail: 'Mandalay Region'),
+    SubcategoryModel(id: 21, name: 'Beach Tours in Ayeyarwady', categoryId: 3, detail: 'Ayeyarwady Region'),
+    SubcategoryModel(id: 22, name: 'Beach Tours in Rakhine State', categoryId: 3, detail: 'Rakhine State'),
+    SubcategoryModel(id: 25, name: 'Island Tours in Tanintharyi', categoryId: 5, detail: 'Tanintharyi Region'),
+  ];
+
+  static final List<PackageModel> _fallbackPackages = [
+    PackageModel(
+      id: 14,
+      name: 'Bagan & Mount Popa Explorer',
+      categoryId: 1,
+      subcategoryId: 14,
+      price: 300000,
+      picture1: 'popa.jpg',
+      picture2: 'Bagan2.jpg',
+      detail: '3 Nights & 4 Days Trip. Services include: Tour guide, Breakfast & Lunch Set, Selected vehicle, Hotel pick up and drop off, boat fee. Visiting: Dhammayangyi Temple, Shwezigon Pagoda, Ananda Temple, Mount Popa.',
+      noOfDays: 4,
+      categoryName: 'Family Tours',
+    ),
+    PackageModel(
+      id: 13,
+      name: 'Rolling in Hpa-An Nature Tour',
+      categoryId: 1,
+      subcategoryId: 13,
+      price: 200000,
+      picture1: 'AMAZING-CAVE-600-x-400.jpg',
+      picture2: 'bayin_nyi_cave.jpg',
+      detail: '2 Nights & 3 Days Trip. Services include: Tour guide, Breakfast & Lunch Set, Selected private car, Hotel pickup. Visiting: Bayin Nyi Cave, Yathae Pyan Cave, Kyauk Kalap, Sadan Cave.',
+      noOfDays: 3,
+      categoryName: 'Family Tours',
+    ),
+    PackageModel(
+      id: 17,
+      name: 'National Kandawgyi Gardens Flower Festival',
+      categoryId: 4,
+      subcategoryId: 19,
+      price: 300000,
+      picture1: 'Pyin Oo Lwin flower festival.jpg',
+      detail: '2 Nights & 3 Days Trip. VIP Air-conditioned Express, Hotel pick up and drop off, food & drink. Visiting: Chinese Temple, Kandawgyi Botanical Garden, Pwe Kauk Waterfall.',
+      noOfDays: 3,
+      categoryName: 'Special Event Tours',
+    ),
+    PackageModel(
+      id: 25,
+      name: 'Ngwe Saung White Beach Relax',
+      categoryId: 3,
+      subcategoryId: 21,
+      price: 100000,
+      picture1: 'ngwe saung2.jpg',
+      picture2: 'ngwe-saung-beach.jpg',
+      detail: '1 Night & 2 Days Trip. VIP Air-conditioned Express, Hotel pick up and drop off, Breakfast & Lunch Set, Beachfront accommodation.',
+      noOfDays: 2,
+      categoryName: 'Beach Relax Tours',
+    ),
+    PackageModel(
+      id: 29,
+      name: 'Untouched Islands in Myeik Archipelago',
+      categoryId: 5,
+      subcategoryId: 25,
+      price: 1500000,
+      picture1: 'Island.jpg',
+      picture2: 'myeik-islands.jpg',
+      detail: '3 Nights & 4 Days Island Adventure. Domestic Flight tickets, Speedboat transfers, Snorkeling equipment, Island 115, Bo Cho Island, Cock’s Comb Island.',
+      noOfDays: 4,
+      categoryName: 'Island Tours',
+    ),
+    PackageModel(
+      id: 31,
+      name: 'Mount Zwegabin Hiking Trek',
+      categoryId: 2,
+      subcategoryId: 16,
+      price: 100000,
+      picture1: 'zwegabin-mountain-8.jpg',
+      detail: '2 Nights & 3 Days Mountain Hiking. Local guide, Mountain summit monastery sunrise, VIP Express coach transfer.',
+      noOfDays: 3,
+      categoryName: 'Hiking Tours',
+    ),
+  ];
+
+  static final List<CarPriceModel> _fallbackCarPrices = [
+    CarPriceModel(id: 1, packageId: 13, car1Price: 350000, car2Price: 700000, car3Price: 1500000),
+    CarPriceModel(id: 3, packageId: 14, car1Price: 600000, car2Price: 1500000, car3Price: 2500000),
+  ];
+
+  static final List<TripDateModel> _fallbackTripDates = [
+    TripDateModel(id: 21, packageId: 25, departureDate: '2024-11-15'),
+    TripDateModel(id: 22, packageId: 25, departureDate: '2024-11-22'),
+    TripDateModel(id: 33, packageId: 29, departureDate: '2024-12-05'),
+    TripDateModel(id: 10, packageId: 31, departureDate: '2024-11-18'),
+  ];
+
+  static final List<AdvertisementModel> _fallbackAds = [
+    AdvertisementModel(id: 11, title: 'Coca-Cola Products', companyName: 'Coca-Cola Company', picture: 'cocacola upd.jpg'),
+    AdvertisementModel(id: 12, title: 'Alexandre Christie Watches', companyName: 'Alexandre Christie', picture: 'ac watch upd.jpg'),
+    AdvertisementModel(id: 15, title: 'Royal-D Energy Drink', companyName: 'Royal-D', picture: 'Royal D upd.png'),
+  ];
+}

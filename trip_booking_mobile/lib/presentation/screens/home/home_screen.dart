@@ -1,0 +1,606 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:carousel_slider/carousel_slider.dart';
+import '../../../state/providers.dart';
+import '../../widgets/package_card.dart';
+import '../../../core/theme/app_theme.dart';
+import '../catalog/subcategory_screen.dart';
+import '../catalog/package_detail_screen.dart';
+
+class _HeroSlide {
+  final String imagePath;
+  final String tag;
+  final String title;
+  final String subtitle;
+
+  const _HeroSlide({
+    required this.imagePath,
+    required this.tag,
+    required this.title,
+    required this.subtitle,
+  });
+}
+
+// 5 Iconic Hero Slides from PHP slider.php
+const List<_HeroSlide> _heroSlides = [
+  _HeroSlide(
+    imagePath: 'assets/slider/Bagan1.webp',
+    tag: 'Get Away On This Weekend',
+    title: 'BAGAN ANCIENT CITY',
+    subtitle: 'Explore thousands of sacred pagodas, temples & sunrise balloon vistas',
+  ),
+  _HeroSlide(
+    imagePath: 'assets/slider/UPain.jpg',
+    tag: 'Have Fun On The Bridge',
+    title: 'U PAIN BRIDGE',
+    subtitle: "Walk across the world's longest historic teak bridge in Mandalay",
+  ),
+  _HeroSlide(
+    imagePath: 'assets/slider/Island2.jpg',
+    tag: 'Relax On This Vacation',
+    title: 'SEE IT! FEEL IT! LOVE IT!',
+    subtitle: 'Turquoise ocean waters and pristine virgin islands in Southern Myanmar',
+  ),
+  _HeroSlide(
+    imagePath: 'assets/slider/Inlay1.jpg',
+    tag: 'Have Fun On The Lake',
+    title: 'INLAY LAKE',
+    subtitle: 'Iconic leg-rowers, floating lotus gardens & serene lakeside stilt villas',
+  ),
+  _HeroSlide(
+    imagePath: 'assets/slider/Kyaikhtiyoe1.jpg',
+    tag: 'Wonderful Trip On This Month',
+    title: 'KYAIKHTIYOE PAGODA',
+    subtitle: 'The legendary golden rock balancing majestically atop Mount Kyaiktiyo',
+  ),
+];
+
+class HomeScreen extends ConsumerStatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  int _currentHeroIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final categoriesAsync = ref.watch(categoriesProvider);
+    final featuredAsync = ref.watch(featuredPackagesProvider);
+    final adsAsync = ref.watch(advertisementsProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Trip Booking Platform',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.primary,
+              ),
+            ),
+            Text(
+              'Discover Myanmar with ease',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.support_agent_outlined, color: AppTheme.primary),
+            onPressed: () => _showContactDialog(context),
+            tooltip: 'Contact Office',
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(categoriesProvider);
+          ref.invalidate(featuredPackagesProvider);
+          ref.invalidate(advertisementsProvider);
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. Welcome Slogan Header (from PHP index.php #intro)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        AppTheme.primary.withAlpha(20),
+                        AppTheme.primaryLight.withAlpha(35),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.primary.withAlpha(40)),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.primary.withAlpha(30),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.travel_explore,
+                          color: AppTheme.primary,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'WELCOME TO OUR PLATFORM',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: AppTheme.primary,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'We are a leading travel & tour agency across Myanmar',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // 2. Iconic PHP Hero Destinations Carousel (slider.php)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Featured Destinations',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18),
+                    ),
+                    Text(
+                      '${_currentHeroIndex + 1}/${_heroSlides.length}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              CarouselSlider(
+                options: CarouselOptions(
+                  height: 210,
+                  autoPlay: true,
+                  autoPlayInterval: const Duration(seconds: 5),
+                  autoPlayAnimationDuration: const Duration(milliseconds: 700),
+                  enlargeCenterPage: true,
+                  viewportFraction: 0.92,
+                  onPageChanged: (index, reason) {
+                    setState(() => _currentHeroIndex = index);
+                  },
+                ),
+                items: _heroSlides.map((slide) {
+                  return Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 4),
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withAlpha(35),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // Image Asset from PHP slider
+                        Image.asset(
+                          slide.imagePath,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return Container(
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [Color(0xFF0F3057), Color(0xFF00587A)],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                              ),
+                              child: const Center(
+                                child: Icon(Icons.landscape, size: 64, color: Colors.white54),
+                              ),
+                            );
+                          },
+                        ),
+
+                        // Gradient Vignette for Contrast
+                        Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withAlpha(50),
+                                Colors.transparent,
+                                Colors.black.withAlpha(200),
+                              ],
+                              stops: const [0.0, 0.4, 1.0],
+                            ),
+                          ),
+                        ),
+
+                        // Slide Text Information
+                        Positioned(
+                          bottom: 16,
+                          left: 16,
+                          right: 16,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Tagline Chip
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.secondary,
+                                  borderRadius: BorderRadius.circular(20),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withAlpha(60),
+                                      blurRadius: 4,
+                                    ),
+                                  ],
+                                ),
+                                child: Text(
+                                  slide.tag,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+
+                              // Destination Title
+                              Text(
+                                slide.title,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.6,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black87,
+                                      blurRadius: 8,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+
+                              // Description Subtitle
+                              Text(
+                                slide.subtitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                  height: 1.25,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black87,
+                                      blurRadius: 6,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+
+              // Hero Dot Indicators
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: _heroSlides.asMap().entries.map((entry) {
+                  final isSelected = _currentHeroIndex == entry.key;
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 250),
+                    width: isSelected ? 22 : 8,
+                    height: 6,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(4),
+                      color: isSelected ? AppTheme.primary : Colors.grey.shade300,
+                    ),
+                  );
+                }).toList(),
+              ),
+
+              const SizedBox(height: 20),
+
+              // 3. Categories Section
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Explore by Category',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 48,
+                child: categoriesAsync.when(
+                  data: (categories) => ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: categories.length,
+                    separatorBuilder: (context, sepIndex) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final cat = categories[index];
+                      return ActionChip(
+                        avatar: Icon(_getCategoryIcon(cat.name), size: 18, color: AppTheme.primary),
+                        label: Text(cat.name),
+                        backgroundColor: Colors.white,
+                        side: BorderSide(color: Colors.grey.shade300),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => SubcategoryScreen(category: cat),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  loading: () => const Center(child: CircularProgressIndicator()),
+                  error: (error, stack) => const SizedBox.shrink(),
+                ),
+              ),
+
+              const SizedBox(height: 24),
+
+              // 4. Featured Tour Packages Section
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Popular Tour Packages',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: featuredAsync.when(
+                  data: (packages) {
+                    if (packages.isEmpty) {
+                      return const Center(child: Text('No packages found.'));
+                    }
+                    return ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: packages.length,
+                      itemBuilder: (context, index) {
+                        final pkg = packages[index];
+                        return PackageCard(
+                          package: pkg,
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PackageDetailScreen(package: pkg),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                  loading: () => const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(32),
+                      child: CircularProgressIndicator(),
+                    ),
+                  ),
+                  error: (err, _) => Center(child: Text('Error loading packages: $err')),
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // 5. Sponsored Advertisements (PHP index.php #advertisement)
+              adsAsync.when(
+                data: (ads) {
+                  if (ads.isEmpty) return const SizedBox.shrink();
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          'Our Sponsors & Partners',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      CarouselSlider(
+                        options: CarouselOptions(
+                          height: 110,
+                          autoPlay: true,
+                          enlargeCenterPage: true,
+                          viewportFraction: 0.9,
+                          autoPlayInterval: const Duration(seconds: 4),
+                        ),
+                        items: ads.map((ad) {
+                          return Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  AppTheme.primaryDark,
+                                  AppTheme.primary,
+                                ],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withAlpha(45),
+                                          borderRadius: BorderRadius.circular(6),
+                                        ),
+                                        child: const Text(
+                                          'SPONSORED',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        ad.title,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        ad.companyName,
+                                        style: const TextStyle(color: Colors.white70, fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(Icons.campaign_outlined, size: 40, color: Colors.white60),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                  );
+                },
+                loading: () => const SizedBox.shrink(),
+                error: (error, stack) => const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  IconData _getCategoryIcon(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('family')) return Icons.family_restroom;
+    if (lower.contains('hiking')) return Icons.hiking;
+    if (lower.contains('beach')) return Icons.beach_access;
+    if (lower.contains('event')) return Icons.festival;
+    if (lower.contains('island')) return Icons.surfing;
+    return Icons.tour;
+  }
+
+  void _showContactDialog(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Contact Trip Agency', style: Theme.of(context).textTheme.titleLarge),
+              const Divider(height: 24),
+              const ListTile(
+                leading: Icon(Icons.location_on, color: AppTheme.primary),
+                title: Text('Main Office'),
+                subtitle: Text('No-135, Malar Myaing 8th St, Hlaing Township, Yangon'),
+              ),
+              const ListTile(
+                leading: Icon(Icons.phone, color: AppTheme.primary),
+                title: Text('Phone'),
+                subtitle: Text('(+95) 9-1234-5678'),
+              ),
+              const ListTile(
+                leading: Icon(Icons.email, color: AppTheme.primary),
+                title: Text('Email'),
+                subtitle: Text('contact@tripbookingplatform.com'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
