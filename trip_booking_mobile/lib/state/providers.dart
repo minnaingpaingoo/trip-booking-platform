@@ -38,6 +38,10 @@ class AuthNotifier extends StateNotifier<bool> {
     state = _repo.isAuthenticated;
   }
 
+  Future<void> updateProfile({String? name, String? phone}) async {
+    await _repo.updateProfile(name: name, phone: phone);
+  }
+
   Future<void> signOut() async {
     await _repo.signOut();
     state = false;
@@ -46,6 +50,14 @@ class AuthNotifier extends StateNotifier<bool> {
 
 final authNotifierProvider = StateNotifierProvider<AuthNotifier, bool>((ref) {
   return AuthNotifier(ref.watch(authRepositoryProvider));
+});
+
+final userProfileVersionProvider = StateProvider<int>((ref) => 0);
+
+final userProfileProvider = Provider<Map<String, dynamic>>((ref) {
+  ref.watch(authNotifierProvider);
+  ref.watch(userProfileVersionProvider);
+  return ref.watch(authRepositoryProvider).getUserProfile();
 });
 
 // Home Data Providers

@@ -14,11 +14,11 @@ class PackageRepository {
     return Supabase.instance.client;
   }
 
-  /// 1. Fetch Categories
+  /// 1. Fetch Categories (Ordered Ascending by name)
   Future<List<CategoryModel>> getCategories() async {
     if (_client != null) {
       try {
-        final data = await _client!.from('categories').select().order('id');
+        final data = await _client!.from('categories').select().order('name', ascending: true);
         final list = (data as List).map((e) => CategoryModel.fromJson(e)).toList();
         if (list.isNotEmpty) {
           debugPrint('[PackageRepository] Fetched ${list.length} categories from Supabase');
@@ -29,10 +29,12 @@ class PackageRepository {
       }
     }
 
-    return _fallbackCategories;
+    final fallback = List<CategoryModel>.from(_fallbackCategories);
+    fallback.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return fallback;
   }
 
-  /// 2. Fetch Subcategories by Category
+  /// 2. Fetch Subcategories by Category (Ordered Ascending by name)
   Future<List<SubcategoryModel>> getSubcategories(int categoryId) async {
     if (_client != null) {
       try {
@@ -40,7 +42,7 @@ class PackageRepository {
             .from('subcategories')
             .select()
             .eq('category_id', categoryId)
-            .order('id');
+            .order('name', ascending: true);
         final list = (data as List).map((e) => SubcategoryModel.fromJson(e)).toList();
         if (list.isNotEmpty) {
           debugPrint('[PackageRepository] Fetched ${list.length} subcategories for category $categoryId from Supabase');
@@ -51,9 +53,11 @@ class PackageRepository {
       }
     }
 
-    return _fallbackSubcategories
+    final fallback = _fallbackSubcategories
         .where((s) => s.categoryId == categoryId)
         .toList();
+    fallback.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return fallback;
   }
 
   /// 3. Fetch Packages by Subcategory
@@ -80,22 +84,73 @@ class PackageRepository {
         .toList();
   }
 
-  /// 4. Fetch All Featured Packages
+  /// 4. Fetch All Featured / Popular Packages (shown on Tourist Home Screen)
   Future<List<PackageModel>> getFeaturedPackages() async {
     if (_client != null) {
       try {
-        final data = await _client!.from('packages').select().limit(8);
+        final data = await _client!
+            .from('packages')
+            .select()
+            .eq('is_popular', true)
+            .order('id', ascending: false);
         final list = (data as List).map((e) => PackageModel.fromJson(e)).toList();
         if (list.isNotEmpty) {
-          debugPrint('[PackageRepository] Fetched ${list.length} featured packages from Supabase');
+          debugPrint('[PackageRepository] Fetched ${list.length} popular packages from Supabase');
           return list;
         }
       } catch (e) {
-        debugPrint('[PackageRepository] getFeaturedPackages error: $e');
+        debugPrint('[PackageRepository] getFeaturedPackages is_popular error: $e');
+        // Fallback to limit 8 if is_popular column is not yet queried or empty
+        try {
+          final fallbackData = await _client!.from('packages').select().limit(8);
+          final fallbackList = (fallbackData as List).map((e) => PackageModel.fromJson(e)).toList();
+          if (fallbackList.isNotEmpty) return fallbackList;
+        } catch (_) {}
+      }
+    }
+
+    final popular = _fallbackPackages.where((p) => p.isPopular).toList();
+    return popular.isNotEmpty ? popular : _fallbackPackages.take(4).toList();
+  }
+
+  /// 4b. Fetch All Packages (for Admin Management)
+  Future<List<PackageModel>> getAllPackages() async {
+    if (_client != null) {
+      try {
+        final data = await _client!.from('packages').select().order('id');
+        final list = (data as List).map((e) => PackageModel.fromJson(e)).toList();
+        if (list.isNotEmpty) {
+          return list;
+        }
+      } catch (e) {
+        debugPrint('[PackageRepository] getAllPackages error: $e');
       }
     }
 
     return _fallbackPackages;
+  }
+
+  /// 4c. Toggle Popular Package Status
+  Future<bool> togglePackagePopular(int packageId, bool isPopular) async {
+    if (_client != null) {
+      try {
+        await _client!
+            .from('packages')
+            .update({'is_popular': isPopular})
+            .eq('id', packageId);
+        return true;
+      } catch (e) {
+        debugPrint('[PackageRepository] togglePackagePopular error: $e');
+        rethrow;
+      }
+    }
+
+    final index = _fallbackPackages.indexWhere((p) => p.id == packageId);
+    if (index != -1) {
+      _fallbackPackages[index] = _fallbackPackages[index].copyWith(isPopular: isPopular);
+      return true;
+    }
+    return false;
   }
 
   /// 5. Fetch Car Prices for Family Tour Package
@@ -289,17 +344,19 @@ class PackageRepository {
   // Admin CRUD Methods
   // ==========================================
 
-  /// Fetch all subcategories across all categories
+  /// Fetch all subcategories across all categories (Ordered Ascending by name)
   Future<List<SubcategoryModel>> getAllSubcategories() async {
     if (_client != null) {
       try {
-        final data = await _client!.from('subcategories').select().order('id');
+        final data = await _client!.from('subcategories').select().order('name', ascending: true);
         return (data as List).map((e) => SubcategoryModel.fromJson(e)).toList();
       } catch (e) {
         debugPrint('getAllSubcategories error: $e');
       }
     }
-    return List.from(_fallbackSubcategories);
+    final fallback = List<SubcategoryModel>.from(_fallbackSubcategories);
+    fallback.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return fallback;
   }
 
   /// Package: Create
@@ -316,11 +373,16 @@ class PackageRepository {
           'picture3': package.picture3,
           'detail': package.detail,
           'no_of_days': package.noOfDays,
+          'is_popular': package.isPopular,
         };
         final data = await _client!.from('packages').insert(payload).select().single();
-        return PackageModel.fromJson(data);
+        final created = PackageModel.fromJson(data);
+        _fallbackPackages.removeWhere((p) => p.id == created.id);
+        _fallbackPackages.add(created);
+        return created;
       } catch (e) {
         debugPrint('createPackage error: $e');
+        rethrow;
       }
     }
     final newPkg = PackageModel(
@@ -334,6 +396,7 @@ class PackageRepository {
       picture3: package.picture3,
       detail: package.detail,
       noOfDays: package.noOfDays,
+      isPopular: package.isPopular,
     );
     _fallbackPackages.add(newPkg);
     return newPkg;
@@ -353,10 +416,16 @@ class PackageRepository {
           'picture3': package.picture3,
           'detail': package.detail,
           'no_of_days': package.noOfDays,
+          'is_popular': package.isPopular,
         }).eq('id', package.id);
+        final index = _fallbackPackages.indexWhere((p) => p.id == package.id);
+        if (index != -1) {
+          _fallbackPackages[index] = package;
+        }
         return true;
       } catch (e) {
         debugPrint('updatePackage error: $e');
+        rethrow;
       }
     }
     final index = _fallbackPackages.indexWhere((p) => p.id == package.id);
@@ -372,9 +441,11 @@ class PackageRepository {
     if (_client != null) {
       try {
         await _client!.from('packages').delete().eq('id', packageId);
+        _fallbackPackages.removeWhere((p) => p.id == packageId);
         return true;
       } catch (e) {
         debugPrint('deletePackage error: $e');
+        rethrow;
       }
     }
     _fallbackPackages.removeWhere((p) => p.id == packageId);
@@ -386,9 +457,13 @@ class PackageRepository {
     if (_client != null) {
       try {
         final data = await _client!.from('categories').insert({'name': name}).select().single();
-        return CategoryModel.fromJson(data);
+        final newCat = CategoryModel.fromJson(data);
+        _fallbackCategories.removeWhere((c) => c.id == newCat.id);
+        _fallbackCategories.add(newCat);
+        return newCat;
       } catch (e) {
         debugPrint('createCategory error: $e');
+        rethrow;
       }
     }
     final newCat = CategoryModel(id: DateTime.now().millisecondsSinceEpoch % 10000, name: name);
@@ -401,9 +476,14 @@ class PackageRepository {
     if (_client != null) {
       try {
         await _client!.from('categories').update({'name': name}).eq('id', id);
+        final index = _fallbackCategories.indexWhere((c) => c.id == id);
+        if (index != -1) {
+          _fallbackCategories[index] = CategoryModel(id: id, name: name);
+        }
         return true;
       } catch (e) {
         debugPrint('updateCategory error: $e');
+        rethrow;
       }
     }
     final index = _fallbackCategories.indexWhere((c) => c.id == id);
@@ -419,9 +499,11 @@ class PackageRepository {
     if (_client != null) {
       try {
         await _client!.from('categories').delete().eq('id', id);
+        _fallbackCategories.removeWhere((c) => c.id == id);
         return true;
       } catch (e) {
         debugPrint('deleteCategory error: $e');
+        rethrow;
       }
     }
     _fallbackCategories.removeWhere((c) => c.id == id);
@@ -439,9 +521,13 @@ class PackageRepository {
           'detail': subcat.detail,
         };
         final data = await _client!.from('subcategories').insert(payload).select().single();
-        return SubcategoryModel.fromJson(data);
+        final created = SubcategoryModel.fromJson(data);
+        _fallbackSubcategories.removeWhere((s) => s.id == created.id);
+        _fallbackSubcategories.add(created);
+        return created;
       } catch (e) {
         debugPrint('createSubcategory error: $e');
+        rethrow;
       }
     }
     final newSub = SubcategoryModel(
@@ -465,9 +551,14 @@ class PackageRepository {
           'picture': subcat.picture,
           'detail': subcat.detail,
         }).eq('id', subcat.id);
+        final index = _fallbackSubcategories.indexWhere((s) => s.id == subcat.id);
+        if (index != -1) {
+          _fallbackSubcategories[index] = subcat;
+        }
         return true;
       } catch (e) {
         debugPrint('updateSubcategory error: $e');
+        rethrow;
       }
     }
     final index = _fallbackSubcategories.indexWhere((s) => s.id == subcat.id);
@@ -483,9 +574,11 @@ class PackageRepository {
     if (_client != null) {
       try {
         await _client!.from('subcategories').delete().eq('id', id);
+        _fallbackSubcategories.removeWhere((s) => s.id == id);
         return true;
       } catch (e) {
         debugPrint('deleteSubcategory error: $e');
+        rethrow;
       }
     }
     _fallbackSubcategories.removeWhere((s) => s.id == id);
@@ -507,9 +600,16 @@ class PackageRepository {
         } else {
           await _client!.from('car_prices').insert(payload);
         }
+        final index = _fallbackCarPrices.indexWhere((c) => c.packageId == carPrice.packageId);
+        if (index != -1) {
+          _fallbackCarPrices[index] = carPrice;
+        } else {
+          _fallbackCarPrices.add(carPrice);
+        }
         return true;
       } catch (e) {
         debugPrint('saveCarPrice error: $e');
+        rethrow;
       }
     }
     final index = _fallbackCarPrices.indexWhere((c) => c.packageId == carPrice.packageId);
@@ -529,9 +629,15 @@ class PackageRepository {
           'package_id': packageId,
           'departure_date': departureDate,
         });
+        _fallbackTripDates.add(TripDateModel(
+          id: DateTime.now().millisecondsSinceEpoch % 10000,
+          packageId: packageId,
+          departureDate: departureDate,
+        ));
         return true;
       } catch (e) {
         debugPrint('createTripDate error: $e');
+        rethrow;
       }
     }
     _fallbackTripDates.add(TripDateModel(
@@ -547,9 +653,11 @@ class PackageRepository {
     if (_client != null) {
       try {
         await _client!.from('trip_dates').delete().eq('id', id);
+        _fallbackTripDates.removeWhere((d) => d.id == id);
         return true;
       } catch (e) {
         debugPrint('deleteTripDate error: $e');
+        rethrow;
       }
     }
     _fallbackTripDates.removeWhere((d) => d.id == id);
@@ -565,9 +673,16 @@ class PackageRepository {
           'company_name': companyName,
           'picture': picture,
         });
+        _fallbackAds.add(AdvertisementModel(
+          id: DateTime.now().millisecondsSinceEpoch % 10000,
+          title: title,
+          companyName: companyName,
+          picture: picture,
+        ));
         return true;
       } catch (e) {
         debugPrint('createAdvertisement error: $e');
+        rethrow;
       }
     }
     _fallbackAds.add(AdvertisementModel(
@@ -584,12 +699,98 @@ class PackageRepository {
     if (_client != null) {
       try {
         await _client!.from('advertisements').delete().eq('id', id);
+        _fallbackAds.removeWhere((a) => a.id == id);
         return true;
       } catch (e) {
         debugPrint('deleteAdvertisement error: $e');
+        rethrow;
       }
     }
     _fallbackAds.removeWhere((a) => a.id == id);
     return true;
+  }
+
+  /// Upload image binary to Supabase Storage bucket ('packages', etc.)
+  /// Returns the public URL of the uploaded image
+  Future<String> uploadImage({
+    required Uint8List bytes,
+    required String originalName,
+    String bucket = 'packages',
+    String prefix = 'dest',
+  }) async {
+    if (_client != null) {
+      try {
+        final extension = originalName.contains('.')
+            ? originalName.split('.').last.toLowerCase()
+            : 'jpg';
+        final fileName = '${prefix}_${DateTime.now().millisecondsSinceEpoch}_${DateTime.now().microsecond}.$extension';
+
+        String mimeType = 'image/jpeg';
+        if (extension == 'png') mimeType = 'image/png';
+        if (extension == 'webp') mimeType = 'image/webp';
+        if (extension == 'gif') mimeType = 'image/gif';
+
+        await _client!.storage.from(bucket).uploadBinary(
+              fileName,
+              bytes,
+              fileOptions: FileOptions(contentType: mimeType, upsert: true),
+            );
+
+        final publicUrl = _client!.storage.from(bucket).getPublicUrl(fileName);
+        debugPrint('[PackageRepository] Image uploaded to Supabase Storage ($bucket): $publicUrl');
+        return publicUrl;
+      } catch (e) {
+        debugPrint('[PackageRepository] uploadImage error: $e');
+        rethrow;
+      }
+    }
+    return originalName;
+  }
+
+  /// Delete an image from Supabase Storage bucket ('packages', etc.)
+  /// Accepts either a full Supabase public URL or a file path/name
+  Future<bool> deleteImage({
+    required String? imageUrlOrPath,
+    String bucket = 'packages',
+  }) async {
+    if (imageUrlOrPath == null || imageUrlOrPath.trim().isEmpty) return false;
+    if (_client == null) return false;
+
+    try {
+      String cleanPath = imageUrlOrPath.trim();
+
+      // If it's a full URL, extract the relative path inside the bucket
+      if (cleanPath.startsWith('http://') || cleanPath.startsWith('https://')) {
+        final bucketMarker = '/storage/v1/object/public/$bucket/';
+        if (cleanPath.contains(bucketMarker)) {
+          cleanPath = cleanPath.substring(cleanPath.indexOf(bucketMarker) + bucketMarker.length);
+        } else {
+          final altMarker = '/$bucket/';
+          if (cleanPath.contains(altMarker)) {
+            cleanPath = cleanPath.split(altMarker).last;
+          } else {
+            // Not a Supabase storage file in this bucket
+            debugPrint('[PackageRepository] deleteImage skipped (not a Supabase URL in $bucket): $imageUrlOrPath');
+            return false;
+          }
+        }
+      }
+
+      // Strip query parameters if present (e.g. ?t=...)
+      if (cleanPath.contains('?')) {
+        cleanPath = cleanPath.split('?').first;
+      }
+
+      if (cleanPath.isEmpty) return false;
+
+      cleanPath = Uri.decodeComponent(cleanPath);
+
+      debugPrint('[PackageRepository] Deleting old image from Supabase Storage ($bucket): $cleanPath');
+      await _client!.storage.from(bucket).remove([cleanPath]);
+      return true;
+    } catch (e) {
+      debugPrint('[PackageRepository] deleteImage warning (ignored): $e');
+      return false;
+    }
   }
 }

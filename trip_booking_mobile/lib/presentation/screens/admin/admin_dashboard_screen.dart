@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:trip_booking_mobile/presentation/screens/admin/views/admin_dates_view.dart';
 import '../../../state/admin_providers.dart';
+import '../../../state/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/config/supabase_config.dart';
 import 'views/admin_overview_view.dart';
 import 'views/admin_bookings_view.dart';
 import 'views/admin_packages_view.dart';
+import 'views/admin_popular_packages_view.dart';
 import 'views/admin_categories_view.dart';
 import 'views/admin_vehicles_view.dart';
-import 'views/admin_dates_view.dart';
 import 'views/admin_ads_view.dart';
-import '../main_nav_screen.dart';
+import 'admin_login_screen.dart';
 
 class AdminDashboardScreen extends ConsumerWidget {
   const AdminDashboardScreen({super.key});
@@ -19,34 +21,76 @@ class AdminDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final selectedTab = ref.watch(adminSelectedTabProvider);
     final stats = ref.watch(adminStatsProvider);
-    final isWide = MediaQuery.of(context).size.width > 900;
+    final popularCount = ref.watch(adminPopularCountProvider);
 
     final navItems = [
-      _AdminNavItem(title: 'Overview', icon: Icons.dashboard_outlined, activeIcon: Icons.dashboard),
+      _AdminNavItem(
+        title: 'Overview',
+        icon: Icons.dashboard_outlined,
+        activeIcon: Icons.dashboard,
+      ),
       _AdminNavItem(
         title: 'Bookings',
         icon: Icons.confirmation_number_outlined,
         activeIcon: Icons.confirmation_number,
         badgeCount: stats.pendingBookings,
       ),
-      _AdminNavItem(title: 'Tour Packages', icon: Icons.luggage_outlined, activeIcon: Icons.luggage),
-      _AdminNavItem(title: 'Destinations & Categories', icon: Icons.category_outlined, activeIcon: Icons.category),
-      _AdminNavItem(title: 'Vehicle Rates', icon: Icons.directions_car_outlined, activeIcon: Icons.directions_car),
-      _AdminNavItem(title: 'Scheduled Dates', icon: Icons.calendar_month_outlined, activeIcon: Icons.calendar_month),
-      _AdminNavItem(title: 'Advertisements', icon: Icons.campaign_outlined, activeIcon: Icons.campaign),
+      _AdminNavItem(
+        title: 'Tour Packages',
+        icon: Icons.luggage_outlined,
+        activeIcon: Icons.luggage,
+      ),
+      _AdminNavItem(
+        title: 'Popular Tours',
+        icon: Icons.star_border,
+        activeIcon: Icons.star,
+        badgeCount: popularCount,
+      ),
+      _AdminNavItem(
+        title: 'Destinations & Categories',
+        icon: Icons.category_outlined,
+        activeIcon: Icons.category,
+      ),
+      _AdminNavItem(
+        title: 'Vehicle Rates',
+        icon: Icons.directions_car_outlined,
+        activeIcon: Icons.directions_car,
+      ),
+      _AdminNavItem(
+        title: 'Scheduled Dates',
+        icon: Icons.calendar_month_outlined,
+        activeIcon: Icons.calendar_month,
+      ),
+      _AdminNavItem(
+        title: 'Advertisements',
+        icon: Icons.campaign_outlined,
+        activeIcon: Icons.campaign,
+      ),
     ];
 
     final views = const [
       AdminOverviewView(),
       AdminBookingsView(),
       AdminPackagesView(),
+      AdminPopularPackagesView(),
       AdminCategoriesView(),
       AdminVehiclesView(),
       AdminDatesView(),
       AdminAdsView(),
     ];
 
-    if (isWide) {
+
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isDesktop = screenWidth >= 1000;
+    final profile = ref.watch(authRepositoryProvider).getUserProfile();
+    final adminName = profile['name']?.isNotEmpty == true
+        ? profile['name']
+        : 'Admin';
+    final adminEmail = profile['email']?.isNotEmpty == true
+        ? profile['email']
+        : 'admin@tripbooking.com';
+
+    if (isDesktop) {
       // Desktop / Web Layout with Permanent Sidebar
       return Scaffold(
         body: Row(
@@ -67,21 +111,57 @@ class AdminDashboardScreen extends ConsumerWidget {
         ),
       );
     } else {
-      // Mobile / Tablet Layout with Drawer
+      // Mobile / Tablet Layout with Adaptive Drawer & Touch AppBar
       return Scaffold(
         appBar: AppBar(
-          title: Text(navItems[selectedTab].title),
+          title: Text(
+            navItems[selectedTab].title,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+          ),
           actions: [
-            IconButton(
-              tooltip: 'Switch to Tourist Mode',
-              icon: const Icon(Icons.travel_explore),
-              onPressed: () {
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MainNavScreen()),
-                );
-              },
+            // Supabase Status Indicator
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.green.shade50,
+                border: Border.all(color: Colors.green.shade200),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF06D6A0),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  if (screenWidth > 380) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      SupabaseConfig.isConfigured ? 'Live DB' : 'Demo',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.green,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
+            const SizedBox(width: 8),
+
+            // Quick Logout
+            IconButton(
+              tooltip: 'Sign Out',
+              icon: const Icon(Icons.logout, size: 20, color: Colors.red),
+              onPressed: () => _confirmSignOut(context, ref),
+            ),
+            const SizedBox(width: 4),
           ],
         ),
         drawer: Drawer(
@@ -91,28 +171,65 @@ class AdminDashboardScreen extends ConsumerWidget {
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     colors: [AppTheme.primaryDark, AppTheme.primary],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
                 ),
                 child: Row(
                   children: [
                     CircleAvatar(
-                      radius: 28,
+                      radius: 26,
                       backgroundColor: Colors.white.withAlpha(40),
-                      child: const Icon(Icons.admin_panel_settings, size: 36, color: Colors.white),
+                      child: const Icon(
+                        Icons.admin_panel_settings,
+                        size: 32,
+                        color: Colors.white,
+                      ),
                     ),
                     const SizedBox(width: 14),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            'Admin Console',
-                            style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                            adminName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                          const SizedBox(height: 2),
                           Text(
-                            'Trip Booking Platform',
-                            style: TextStyle(color: Colors.white70, fontSize: 12),
+                            adminEmail,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withAlpha(30),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              'Administrator',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -122,18 +239,41 @@ class AdminDashboardScreen extends ConsumerWidget {
               ),
               Expanded(
                 child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                   itemCount: navItems.length,
                   itemBuilder: (ctx, i) {
                     final item = navItems[i];
                     final isSelected = selectedTab == i;
                     return ListTile(
-                      leading: Icon(isSelected ? item.activeIcon : item.icon, color: isSelected ? AppTheme.primary : Colors.grey.shade700),
-                      title: Text(item.title, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+                      leading: Icon(
+                        isSelected ? item.activeIcon : item.icon,
+                        color: isSelected
+                            ? AppTheme.primary
+                            : Colors.grey.shade700,
+                      ),
+                      title: Text(
+                        item.title,
+                        style: TextStyle(
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                          color: isSelected
+                              ? AppTheme.primary
+                              : AppTheme.textPrimary,
+                        ),
+                      ),
                       trailing: item.badgeCount != null && item.badgeCount! > 0
                           ? CircleAvatar(
                               radius: 10,
                               backgroundColor: Colors.amber.shade700,
-                              child: Text('${item.badgeCount}', style: const TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.bold)),
+                              child: Text(
+                                '${item.badgeCount}',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             )
                           : null,
                       selected: isSelected,
@@ -147,15 +287,67 @@ class AdminDashboardScreen extends ConsumerWidget {
                 ),
               ),
               const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.travel_explore, color: AppTheme.primary),
-                title: const Text('Back to Tourist View'),
-                onTap: () {
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(builder: (_) => const MainNavScreen()),
-                  );
-                },
+
+              // Drawer Footer with Status & Sign Out
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF06D6A0),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Supabase Cloud Online',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 40,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          _confirmSignOut(context, ref);
+                        },
+                        icon: const Icon(
+                          Icons.logout,
+                          size: 16,
+                          color: Colors.red,
+                        ),
+                        label: const Text(
+                          'Sign Out',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.red,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          backgroundColor: Colors.red.shade50,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -165,7 +357,12 @@ class AdminDashboardScreen extends ConsumerWidget {
     }
   }
 
-  Widget _buildSidebar(BuildContext context, WidgetRef ref, List<_AdminNavItem> navItems, int selectedTab) {
+  Widget _buildSidebar(
+    BuildContext context,
+    WidgetRef ref,
+    List<_AdminNavItem> navItems,
+    int selectedTab,
+  ) {
     return Container(
       width: 270,
       decoration: BoxDecoration(
@@ -187,7 +384,11 @@ class AdminDashboardScreen extends ConsumerWidget {
                     ),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(Icons.travel_explore, color: Colors.white, size: 24),
+                  child: const Icon(
+                    Icons.travel_explore,
+                    color: Colors.white,
+                    size: 24,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(
@@ -196,7 +397,11 @@ class AdminDashboardScreen extends ConsumerWidget {
                     children: [
                       Text(
                         'Trip Admin',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textPrimary,
+                        ),
                       ),
                       Text(
                         'Travel Agency Portal',
@@ -226,14 +431,20 @@ class AdminDashboardScreen extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(12),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: () => ref.read(adminSelectedTabProvider.notifier).state = i,
+                      onTap: () =>
+                          ref.read(adminSelectedTabProvider.notifier).state = i,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
                         child: Row(
                           children: [
                             Icon(
                               isSelected ? item.activeIcon : item.icon,
-                              color: isSelected ? Colors.white : Colors.grey.shade700,
+                              color: isSelected
+                                  ? Colors.white
+                                  : Colors.grey.shade700,
                               size: 20,
                             ),
                             const SizedBox(width: 12),
@@ -241,17 +452,26 @@ class AdminDashboardScreen extends ConsumerWidget {
                               child: Text(
                                 item.title,
                                 style: TextStyle(
-                                  color: isSelected ? Colors.white : AppTheme.textPrimary,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                  color: isSelected
+                                      ? Colors.white
+                                      : AppTheme.textPrimary,
+                                  fontWeight: isSelected
+                                      ? FontWeight.bold
+                                      : FontWeight.w500,
                                   fontSize: 13,
                                 ),
                               ),
                             ),
                             if (item.badgeCount != null && item.badgeCount! > 0)
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: isSelected ? Colors.white : Colors.amber.shade700,
+                                  color: isSelected
+                                      ? Colors.white
+                                      : Colors.amber.shade700,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
@@ -259,7 +479,9 @@ class AdminDashboardScreen extends ConsumerWidget {
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    color: isSelected ? AppTheme.primary : Colors.white,
+                                    color: isSelected
+                                        ? AppTheme.primary
+                                        : Colors.white,
                                   ),
                                 ),
                               ),
@@ -295,28 +517,37 @@ class AdminDashboardScreen extends ConsumerWidget {
                     const Expanded(
                       child: Text(
                         'Supabase PostgreSQL Online',
-                        style: TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.w500),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 12),
 
-                // Switch to Tourist View Button
+                // Sign Out Button
                 SizedBox(
                   width: double.infinity,
-                  height: 40,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(builder: (_) => const MainNavScreen()),
-                      );
-                    },
-                    icon: const Icon(Icons.phone_android, size: 16),
-                    label: const Text('Open Tourist View', style: TextStyle(fontSize: 12)),
-                    style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  height: 38,
+                  child: TextButton.icon(
+                    onPressed: () => _confirmSignOut(context, ref),
+                    icon: const Icon(Icons.logout, size: 16, color: Colors.red),
+                    label: const Text(
+                      'Sign Out',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.red,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      backgroundColor: Colors.red.shade50,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
                   ),
                 ),
@@ -329,6 +560,11 @@ class AdminDashboardScreen extends ConsumerWidget {
   }
 
   Widget _buildTopBar(BuildContext context, WidgetRef ref, String title) {
+    final profile = ref.watch(authRepositoryProvider).getUserProfile();
+    final adminName = profile['name']?.isNotEmpty == true
+        ? profile['name']
+        : 'Admin';
+
     return Container(
       height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -341,13 +577,20 @@ class AdminDashboardScreen extends ConsumerWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textPrimary,
+            ),
           ),
           Row(
             children: [
               // Supabase Cloud Chip
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.green.shade50,
                   border: Border.all(color: Colors.green.shade200),
@@ -360,29 +603,81 @@ class AdminDashboardScreen extends ConsumerWidget {
                     const SizedBox(width: 6),
                     Text(
                       SupabaseConfig.isConfigured ? 'Live Cloud' : 'Demo Mode',
-                      style: const TextStyle(fontSize: 11, color: Colors.green, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.green,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 14),
 
-              // Admin Avatar
+              // Admin Avatar & Name
               const CircleAvatar(
-                radius: 18,
+                radius: 17,
                 backgroundColor: AppTheme.primary,
-                child: Icon(Icons.person, color: Colors.white, size: 20),
+                child: Icon(Icons.person, color: Colors.white, size: 18),
               ),
               const SizedBox(width: 8),
-              const Text(
-                'Admin',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              Text(
+                adminName,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              const SizedBox(width: 12),
+
+              // Sign Out Icon Button
+              IconButton(
+                tooltip: 'Sign Out of Admin Portal',
+                icon: const Icon(Icons.logout, size: 20, color: Colors.red),
+                onPressed: () => _confirmSignOut(context, ref),
               ),
             ],
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _confirmSignOut(BuildContext context, WidgetRef ref) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Sign Out'),
+        content: const Text(
+          'Are you sure you want to sign out of the Admin Portal?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await ref.read(authNotifierProvider.notifier).signOut();
+      if (context.mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const AdminLoginScreen()),
+          (route) => false,
+        );
+      }
+    }
   }
 }
 

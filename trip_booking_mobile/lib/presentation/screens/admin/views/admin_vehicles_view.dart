@@ -87,46 +87,87 @@ class AdminVehiclesView extends ConsumerWidget {
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                           child: Padding(
                             padding: const EdgeInsets.all(16),
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 24,
-                                  backgroundColor: AppTheme.primary.withAlpha(25),
-                                  child: const Icon(Icons.commute, color: AppTheme.primary),
+                            child: LayoutBuilder(builder: (context, constraints) {
+                              final isCompact = constraints.maxWidth < 650;
+
+                              final badges = Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  _buildCarBadge('Probox (4 Pax)', carPrice != null ? Formatters.formatCurrency(carPrice.car1Price) : '350,000 MMK'),
+                                  _buildCarBadge('Combi (8 Pax)', carPrice != null ? Formatters.formatCurrency(carPrice.car2Price) : '700,000 MMK'),
+                                  _buildCarBadge('Express (25 Pax)', carPrice != null ? Formatters.formatCurrency(carPrice.car3Price) : '1,500,000 MMK'),
+                                ],
+                              );
+
+                              final updateButton = ElevatedButton.icon(
+                                onPressed: () => _showEditCarPriceDialog(context, ref, p, carPrice),
+                                icon: const Icon(Icons.edit, size: 16),
+                                label: const Text('Update Rates'),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                                 ),
-                                const SizedBox(width: 16),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        p.name,
-                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Wrap(
-                                        spacing: 12,
-                                        children: [
-                                          _buildCarBadge('Probox (4 Pax)', carPrice != null ? Formatters.formatCurrency(carPrice.car1Price) : '350,000 MMK'),
-                                          _buildCarBadge('Combi (8 Pax)', carPrice != null ? Formatters.formatCurrency(carPrice.car2Price) : '700,000 MMK'),
-                                          _buildCarBadge('Express (25 Pax)', carPrice != null ? Formatters.formatCurrency(carPrice.car3Price) : '1,500,000 MMK'),
-                                        ],
-                                      ),
-                                    ],
+                              );
+
+                              if (isCompact) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 20,
+                                          backgroundColor: AppTheme.primary.withAlpha(25),
+                                          child: const Icon(Icons.commute, color: AppTheme.primary, size: 20),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            p.name,
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    badges,
+                                    const SizedBox(height: 12),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: updateButton,
+                                    ),
+                                  ],
+                                );
+                              }
+
+                              return Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 24,
+                                    backgroundColor: AppTheme.primary.withAlpha(25),
+                                    child: const Icon(Icons.commute, color: AppTheme.primary),
                                   ),
-                                ),
-                                ElevatedButton.icon(
-                                  onPressed: () => _showEditCarPriceDialog(context, ref, p, carPrice),
-                                  icon: const Icon(Icons.edit, size: 16),
-                                  label: const Text('Update Rates'),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.primary,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                  const SizedBox(width: 16),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          p.name,
+                                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        badges,
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
+                                  const SizedBox(width: 12),
+                                  updateButton,
+                                ],
+                              );
+                            }),
                           ),
                         );
                       },
@@ -165,7 +206,7 @@ class AdminVehiclesView extends ConsumerWidget {
       builder: (dialogCtx) => AlertDialog(
         title: Text('Edit Vehicle Rates: ${p.name}'),
         content: SizedBox(
-          width: 400,
+          width: MediaQuery.of(context).size.width < 450 ? double.maxFinite : 400,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

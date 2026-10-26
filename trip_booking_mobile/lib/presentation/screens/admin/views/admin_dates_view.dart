@@ -39,8 +39,11 @@ class _AdminDatesViewState extends ConsumerState<AdminDatesView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 12,
             children: [
               const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,15 +150,7 @@ class _AdminDatesViewState extends ConsumerState<AdminDatesView> {
                           trailing: IconButton(
                             tooltip: 'Remove Scheduled Date',
                             icon: const Icon(Icons.delete_outline, color: Colors.red),
-                            onPressed: () async {
-                              await repo.deleteTripDate(d.id);
-                              setState(() {});
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Departure date removed.')),
-                                );
-                              }
-                            },
+                            onPressed: () => _confirmDeleteTripDate(context, repo, d),
                           ),
                         ),
                       );
@@ -190,5 +185,40 @@ class _AdminDatesViewState extends ConsumerState<AdminDatesView> {
         );
       }
     }
+  }
+
+  void _confirmDeleteTripDate(BuildContext context, dynamic repo, TripDateModel d) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.red),
+            SizedBox(width: 8),
+            Text('Remove Departure Date?'),
+          ],
+        ),
+        content: Text(
+          'Are you sure you want to remove the departure date ${Formatters.formatDateString(d.departureDate)}? Tourists will no longer be able to book this date.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await repo.deleteTripDate(d.id);
+              setState(() {});
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Departure date removed.')),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
   }
 }

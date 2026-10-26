@@ -10,6 +10,7 @@ class PackageModel {
   final String detail;
   final int noOfDays;
   final String? categoryName;
+  final bool isPopular;
 
   PackageModel({
     required this.id,
@@ -23,6 +24,7 @@ class PackageModel {
     required this.detail,
     required this.noOfDays,
     this.categoryName,
+    this.isPopular = false,
   });
 
   bool get isFamilyTour =>
@@ -51,6 +53,7 @@ class PackageModel {
       detail: json['detail'] as String? ?? '',
       noOfDays: (json['no_of_days'] as num?)?.toInt() ?? 1,
       categoryName: json['category_name'] as String?,
+      isPopular: json['is_popular'] as bool? ?? false,
     );
   }
 
@@ -66,7 +69,38 @@ class PackageModel {
       'picture3': picture3,
       'detail': detail,
       'no_of_days': noOfDays,
+      'is_popular': isPopular,
     };
+  }
+
+  PackageModel copyWith({
+    int? id,
+    String? name,
+    int? categoryId,
+    int? subcategoryId,
+    int? price,
+    String? picture1,
+    String? picture2,
+    String? picture3,
+    String? detail,
+    int? noOfDays,
+    String? categoryName,
+    bool? isPopular,
+  }) {
+    return PackageModel(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      categoryId: categoryId ?? this.categoryId,
+      subcategoryId: subcategoryId ?? this.subcategoryId,
+      price: price ?? this.price,
+      picture1: picture1 ?? this.picture1,
+      picture2: picture2 ?? this.picture2,
+      picture3: picture3 ?? this.picture3,
+      detail: detail ?? this.detail,
+      noOfDays: noOfDays ?? this.noOfDays,
+      categoryName: categoryName ?? this.categoryName,
+      isPopular: isPopular ?? this.isPopular,
+    );
   }
 
   List<String> get allPictures {
@@ -77,3 +111,4 @@ class PackageModel {
     return list;
   }
 }
+

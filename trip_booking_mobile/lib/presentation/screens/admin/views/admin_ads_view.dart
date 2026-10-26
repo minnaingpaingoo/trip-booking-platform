@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:trip_booking_mobile/data/models/advertisement_model.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../state/providers.dart';
 
@@ -22,8 +23,11 @@ class _AdminAdsViewState extends ConsumerState<AdminAdsView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 12,
             children: [
               const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,15 +131,7 @@ class _AdminAdsViewState extends ConsumerState<AdminAdsView> {
                                   IconButton(
                                     tooltip: 'Delete Banner',
                                     icon: const Icon(Icons.delete_outline, size: 20, color: Colors.red),
-                                    onPressed: () async {
-                                      await repo.deleteAdvertisement(ad.id);
-                                      ref.invalidate(advertisementsProvider);
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('Banner deleted.')),
-                                        );
-                                      }
-                                    },
+                                    onPressed: () => _confirmDeleteAd(context, repo, ref, ad),
                                   ),
                                 ],
                               ),
@@ -164,7 +160,7 @@ class _AdminAdsViewState extends ConsumerState<AdminAdsView> {
       builder: (dialogCtx) => AlertDialog(
         title: const Text('Add Sponsor Banner'),
         content: SizedBox(
-          width: 400,
+          width: MediaQuery.of(context).size.width < 450 ? double.maxFinite : 400,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -206,6 +202,41 @@ class _AdminAdsViewState extends ConsumerState<AdminAdsView> {
               }
             },
             child: const Text('Add Banner'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDeleteAd(BuildContext context, dynamic repo, WidgetRef ref, AdvertisementModel ad) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.red),
+            SizedBox(width: 8),
+            Text('Delete Banner?'),
+          ],
+        ),
+        content: Text(
+          'Are you sure you want to delete the advertisement banner for "${ad.companyName}"? This action cannot be undone.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await repo.deleteAdvertisement(ad.id);
+              ref.invalidate(advertisementsProvider);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Banner deleted.')),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            child: const Text('Delete'),
           ),
         ],
       ),

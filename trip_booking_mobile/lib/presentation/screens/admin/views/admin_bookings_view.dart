@@ -34,8 +34,11 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Title & Refresh
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 12,
             children: [
               const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -57,6 +60,7 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
                   foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                 ),
               ),
             ],
@@ -194,205 +198,223 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
         badgeText = 'Pending Approval';
     }
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top Row: ID, Package Name, Status
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text('#${b.id}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+    return LayoutBuilder(builder: (layoutContext, constraints) {
+      final isCompact = constraints.maxWidth < 650;
+
+      final touristInfo = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.person, size: 16, color: Colors.grey),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  '${b.name} (${b.quantity} People)',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    b.packageName,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.phone, size: 14, color: Colors.grey),
+                  const SizedBox(width: 4),
+                  Text(b.phone, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.email, size: 14, color: Colors.grey),
+                  const SizedBox(width: 4),
+                  Text(b.email, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(Icons.calendar_today, size: 14, color: Colors.grey),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Departure: ${b.departureDate}  ➔  Arrival: ${b.arrivalDate}',
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+                  overflow: TextOverflow.ellipsis,
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: badgeColor.withAlpha(30),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    badgeText,
-                    style: TextStyle(color: badgeColor, fontSize: 12, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final pricingInfo = Column(
+        crossAxisAlignment: isCompact ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+        children: [
+          Text(
+            Formatters.formatCurrency(b.totalPrice),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primary),
+          ),
+          if (b.carPrice > 0)
+            Text(
+              'Incl. Car: ${Formatters.formatCurrency(b.carPrice)}',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
             ),
-            const Divider(height: 20),
+          Text(
+            'Booked: ${Formatters.formatDateString(b.bookingDate)}',
+            style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+          ),
+        ],
+      );
 
-            // Middle Grid / Info
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Tourist Info
-                Expanded(
-                  flex: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.person, size: 16, color: Colors.grey),
-                          const SizedBox(width: 6),
-                          Text('${b.name} (${b.quantity} People)', style: const TextStyle(fontWeight: FontWeight.w600)),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(Icons.phone, size: 16, color: Colors.grey),
-                          const SizedBox(width: 6),
-                          Text(b.phone, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
-                          const SizedBox(width: 12),
-                          const Icon(Icons.email, size: 16, color: Colors.grey),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              b.email,
-                              style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          const Icon(Icons.calendar_today, size: 15, color: Colors.grey),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Departure: ${b.departureDate}  ➔  Arrival: ${b.arrivalDate}',
-                            style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ],
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        elevation: 1,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Top Row: ID, Package Name, Status
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text('#${b.id}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                   ),
-                ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      b.packageName,
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: badgeColor.withAlpha(30),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      badgeText,
+                      style: TextStyle(color: badgeColor, fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const Divider(height: 20),
 
-                // Pricing Info
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+              // Middle Grid / Info
+              if (isCompact) ...[
+                touristInfo,
+                const SizedBox(height: 10),
+                pricingInfo,
+              ] else ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      Formatters.formatCurrency(b.totalPrice),
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primary),
-                    ),
-                    if (b.carPrice > 0)
-                      Text(
-                        'Incl. Car: ${Formatters.formatCurrency(b.carPrice)}',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                      ),
-                    Text(
-                      'Booked: ${Formatters.formatDateString(b.bookingDate)}',
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
-                    ),
+                    Expanded(flex: 3, child: touristInfo),
+                    const SizedBox(width: 16),
+                    pricingInfo,
                   ],
                 ),
               ],
-            ),
-            const SizedBox(height: 12),
+              const SizedBox(height: 14),
 
-            // Actions Bar
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // Digital Signature Badge
-                if (b.signatureUrl != null && b.signatureUrl!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: OutlinedButton.icon(
-                      onPressed: () => _showSignatureDialog(b),
-                      icon: const Icon(Icons.draw, size: 16, color: Colors.blue),
-                      label: const Text('View Signature', style: TextStyle(fontSize: 12)),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                      ),
+              // Actions Bar with Wrap
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (b.signatureUrl != null && b.signatureUrl!.isNotEmpty)
+                          OutlinedButton.icon(
+                            onPressed: () => _showSignatureDialog(b),
+                            icon: const Icon(Icons.draw, size: 16, color: Colors.blue),
+                            label: const Text('Signature', style: TextStyle(fontSize: 12)),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            ),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => VoucherScreen(booking: b)),
+                            );
+                          },
+                          icon: const Icon(Icons.receipt_long, size: 16),
+                          label: const Text('Voucher', style: TextStyle(fontSize: 12)),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          ),
+                        ),
+                        if (b.status != 1)
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              await ref.read(adminBookingsProvider.notifier).confirmBooking(b.id);
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Booking #${b.id} confirmed!')),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.check, size: 16),
+                            label: const Text('Confirm', style: TextStyle(fontSize: 12)),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF06D6A0),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            ),
+                          ),
+                        if (b.status != 2)
+                          ElevatedButton.icon(
+                            onPressed: () => _confirmCancelBooking(b),
+                            icon: const Icon(Icons.close, size: 16),
+                            label: const Text('Cancel', style: TextStyle(fontSize: 12)),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.red.shade400,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            ),
+                          ),
+                        IconButton(
+                          tooltip: 'Delete Booking Record',
+                          icon: const Icon(Icons.delete_outline, size: 20, color: Colors.grey),
+                          onPressed: () => _confirmDeleteBooking(b),
+                        ),
+                      ],
                     ),
                   ),
-
-                // View Details / Voucher
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => VoucherScreen(booking: b)),
-                    );
-                  },
-                  icon: const Icon(Icons.receipt_long, size: 16),
-                  label: const Text('View Voucher', style: TextStyle(fontSize: 12)),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  ),
-                ),
-                const SizedBox(width: 8),
-
-                // Confirm Action
-                if (b.status != 1)
-                  ElevatedButton.icon(
-                    onPressed: () async {
-                      await ref.read(adminBookingsProvider.notifier).confirmBooking(b.id);
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Booking #${b.id} confirmed!')),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.check, size: 16),
-                    label: const Text('Confirm', style: TextStyle(fontSize: 12)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF06D6A0),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    ),
-                  ),
-
-                // Cancel Action
-                if (b.status != 2)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ElevatedButton.icon(
-                      onPressed: () => _confirmCancelBooking(b),
-                      icon: const Icon(Icons.close, size: 16),
-                      label: const Text('Cancel', style: TextStyle(fontSize: 12)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.red.shade400,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      ),
-                    ),
-                  ),
-
-                // Delete Action
-                IconButton(
-                  tooltip: 'Delete Booking Record',
-                  icon: const Icon(Icons.delete_outline, size: 20, color: Colors.grey),
-                  onPressed: () => _confirmDeleteBooking(b),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   void _showSignatureDialog(BookingModel b) {
@@ -403,7 +425,12 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
           children: [
             const Icon(Icons.draw, color: AppTheme.primary),
             const SizedBox(width: 8),
-            Text('Digital Signature - Booking #${b.id}'),
+            Expanded(
+              child: Text(
+                'Digital Signature - #${b.id}',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
         content: Column(
@@ -465,8 +492,14 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete Booking Record'),
-        content: Text('Permanently delete booking #${b.id} from database? This cannot be undone.'),
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.red),
+            SizedBox(width: 8),
+            Text('Delete Booking Record'),
+          ],
+        ),
+        content: Text('Permanently delete booking #${b.id} from database? This action cannot be undone.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(

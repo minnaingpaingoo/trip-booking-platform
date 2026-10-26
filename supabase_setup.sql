@@ -92,43 +92,49 @@ CREATE TABLE IF NOT EXISTS contacts (
 
 -- ==========================================================
 -- Row Level Security (RLS) Policies
--- Allow public SELECT read for catalog data so mobile app can fetch
+-- Allow full access for admin and public users
 -- ==========================================================
 ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read categories" ON categories;
-CREATE POLICY "Public read categories" ON categories FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Allow all categories access" ON categories;
+CREATE POLICY "Allow all categories access" ON categories FOR ALL USING (true) WITH CHECK (true);
 
 ALTER TABLE subcategories ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read subcategories" ON subcategories;
-CREATE POLICY "Public read subcategories" ON subcategories FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Allow all subcategories access" ON subcategories;
+CREATE POLICY "Allow all subcategories access" ON subcategories FOR ALL USING (true) WITH CHECK (true);
 
 ALTER TABLE packages ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read packages" ON packages;
-CREATE POLICY "Public read packages" ON packages FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Allow all packages access" ON packages;
+CREATE POLICY "Allow all packages access" ON packages FOR ALL USING (true) WITH CHECK (true);
 
 ALTER TABLE car_prices ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read car_prices" ON car_prices;
-CREATE POLICY "Public read car_prices" ON car_prices FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Allow all car_prices access" ON car_prices;
+CREATE POLICY "Allow all car_prices access" ON car_prices FOR ALL USING (true) WITH CHECK (true);
 
 ALTER TABLE trip_dates ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read trip_dates" ON trip_dates;
-CREATE POLICY "Public read trip_dates" ON trip_dates FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Allow all trip_dates access" ON trip_dates;
+CREATE POLICY "Allow all trip_dates access" ON trip_dates FOR ALL USING (true) WITH CHECK (true);
 
 ALTER TABLE advertisements ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Public read advertisements" ON advertisements;
-CREATE POLICY "Public read advertisements" ON advertisements FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Allow all advertisements access" ON advertisements;
+CREATE POLICY "Allow all advertisements access" ON advertisements FOR ALL USING (true) WITH CHECK (true);
 
 ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow users to read their bookings" ON bookings;
-CREATE POLICY "Allow users to read their bookings" ON bookings FOR SELECT USING (auth.uid() = user_id OR user_id IS NULL);
 DROP POLICY IF EXISTS "Allow users to insert bookings" ON bookings;
-CREATE POLICY "Allow users to insert bookings" ON bookings FOR INSERT WITH CHECK (true);
 DROP POLICY IF EXISTS "Allow users to update their bookings" ON bookings;
-CREATE POLICY "Allow users to update their bookings" ON bookings FOR UPDATE USING (auth.uid() = user_id);
+DROP POLICY IF EXISTS "Allow all bookings access" ON bookings;
+CREATE POLICY "Allow all bookings access" ON bookings FOR ALL USING (true) WITH CHECK (true);
 
 ALTER TABLE contacts ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Allow insert contacts" ON contacts;
-CREATE POLICY "Allow insert contacts" ON contacts FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "Allow all contacts access" ON contacts;
+CREATE POLICY "Allow all contacts access" ON contacts FOR ALL USING (true) WITH CHECK (true);
 
 -- ==========================================================
 -- Insert Existing Categories
@@ -265,3 +271,150 @@ CREATE POLICY "Public Access Ads" ON storage.objects FOR SELECT USING (bucket_id
 -- Policy to allow authenticated and anon signature uploads
 DROP POLICY IF EXISTS "Allow signature upload" ON storage.objects;
 CREATE POLICY "Allow signature upload" ON storage.objects FOR INSERT WITH CHECK (bucket_id = 'signatures');
+
+-- ==========================================================
+-- 9. Automatic Sync of Phone Number to Supabase Auth >> Users
+-- Copies phone from raw_user_meta_data into auth.users.phone
+-- so it appears in the Supabase Dashboard "Authentication > Users" table.
+-- ==========================================================
+
+CREATE OR REPLACE FUNCTION public.sync_auth_user_phone()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Check if raw_user_meta_data contains a non-empty 'phone'
+    IF NEW.raw_user_meta_data IS NOT NULL AND NEW.raw_user_meta_data ? 'phone' THEN
+        IF NEW.raw_user_meta_data->>'phone' IS NOT NULL AND TRIM(NEW.raw_user_meta_data->>'phone') <> '' THEN
+            NEW.phone := TRIM(NEW.raw_user_meta_data->>'phone');
+            -- Mark phone as confirmed if not set, so it displays cleanly without requiring SMS OTP
+            IF NEW.phone_confirmed_at IS NULL THEN
+                NEW.phone_confirmed_at := NOW();
+            END IF;
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Drop existing trigger if any
+DROP TRIGGER IF EXISTS on_auth_user_sync_phone ON auth.users;
+
+-- Create trigger BEFORE INSERT OR UPDATE on auth.users
+CREATE TRIGGER on_auth_user_sync_phone
+BEFORE INSERT OR UPDATE OF raw_user_meta_data ON auth.users
+FOR EACH ROW EXECUTE FUNCTION public.sync_auth_user_phone();
+
+-- Backfill existing users in auth.users whose phone column is NULL but metadata has phone
+UPDATE auth.users
+SET 
+    phone = TRIM(raw_user_meta_data->>'phone'),
+    phone_confirmed_at = COALESCE(phone_confirmed_at, NOW())
+WHERE 
+    (phone IS NULL OR phone = '') 
+    AND raw_user_meta_data IS NOT NULL 
+    AND raw_user_meta_data ? 'phone'
+    AND TRIM(raw_user_meta_data->>'phone') <> '';
+
+-- ==========================================================
+-- 10. Popular Tour Packages Feature
+-- Allows Admin to toggle which tour packages appear on the
+-- Tourist View Home Screen showcase in real-time.
+-- ==========================================================
+
+ALTER TABLE packages ADD COLUMN IF NOT EXISTS is_popular BOOLEAN DEFAULT false;
+
+-- Initial showcase popular packages for Tourist Home Screen
+UPDATE packages SET is_popular = true WHERE id IN (13, 14, 16, 21, 25);
+
+-- ==========================================================
+-- 11. Admin CRUD & Row Level Security (RLS) Permissions Fix
+-- Run this block in Supabase SQL Editor to grant full CRUD
+-- permissions for Categories, Subcategories, Packages, and sync sequences.
+-- ==========================================================
+
+-- 11.1 Categories: Full CRUD
+ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read categories" ON categories;
+DROP POLICY IF EXISTS "Allow all categories access" ON categories;
+CREATE POLICY "Allow all categories access" ON categories FOR ALL USING (true) WITH CHECK (true);
+
+-- 11.2 Subcategories: Full CRUD
+ALTER TABLE subcategories ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read subcategories" ON subcategories;
+DROP POLICY IF EXISTS "Allow all subcategories access" ON subcategories;
+CREATE POLICY "Allow all subcategories access" ON subcategories FOR ALL USING (true) WITH CHECK (true);
+
+-- 11.3 Packages: Full CRUD
+ALTER TABLE packages ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read packages" ON packages;
+DROP POLICY IF EXISTS "Allow all packages access" ON packages;
+CREATE POLICY "Allow all packages access" ON packages FOR ALL USING (true) WITH CHECK (true);
+
+-- 11.4 Car Prices: Full CRUD
+ALTER TABLE car_prices ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read car_prices" ON car_prices;
+DROP POLICY IF EXISTS "Allow all car_prices access" ON car_prices;
+CREATE POLICY "Allow all car_prices access" ON car_prices FOR ALL USING (true) WITH CHECK (true);
+
+-- 11.5 Trip Dates: Full CRUD
+ALTER TABLE trip_dates ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read trip_dates" ON trip_dates;
+DROP POLICY IF EXISTS "Allow all trip_dates access" ON trip_dates;
+CREATE POLICY "Allow all trip_dates access" ON trip_dates FOR ALL USING (true) WITH CHECK (true);
+
+-- 11.6 Advertisements: Full CRUD
+ALTER TABLE advertisements ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read advertisements" ON advertisements;
+DROP POLICY IF EXISTS "Allow all advertisements access" ON advertisements;
+CREATE POLICY "Allow all advertisements access" ON advertisements FOR ALL USING (true) WITH CHECK (true);
+
+-- 11.7 Bookings: Full CRUD for Admin & Tourists
+ALTER TABLE bookings ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow users to read their bookings" ON bookings;
+DROP POLICY IF EXISTS "Allow users to insert bookings" ON bookings;
+DROP POLICY IF EXISTS "Allow users to update their bookings" ON bookings;
+DROP POLICY IF EXISTS "Allow all bookings access" ON bookings;
+CREATE POLICY "Allow all bookings access" ON bookings FOR ALL USING (true) WITH CHECK (true);
+
+-- 11.8 Contacts: Full Access
+ALTER TABLE contacts ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Allow insert contacts" ON contacts;
+DROP POLICY IF EXISTS "Allow all contacts access" ON contacts;
+CREATE POLICY "Allow all contacts access" ON contacts FOR ALL USING (true) WITH CHECK (true);
+
+-- 11.9 Sync Primary Key Auto-Increment Sequences
+-- Ensures newly inserted categories, subcategories, and packages do not hit duplicate ID errors
+SELECT setval(pg_get_serial_sequence('categories', 'id'), COALESCE(MAX(id), 1)) FROM categories;
+SELECT setval(pg_get_serial_sequence('subcategories', 'id'), COALESCE(MAX(id), 1)) FROM subcategories;
+SELECT setval(pg_get_serial_sequence('packages', 'id'), COALESCE(MAX(id), 1)) FROM packages;
+SELECT setval(pg_get_serial_sequence('car_prices', 'id'), COALESCE(MAX(id), 1)) FROM car_prices;
+SELECT setval(pg_get_serial_sequence('trip_dates', 'id'), COALESCE(MAX(id), 1)) FROM trip_dates;
+SELECT setval(pg_get_serial_sequence('advertisements', 'id'), COALESCE(MAX(id), 1)) FROM advertisements;
+SELECT setval(pg_get_serial_sequence('bookings', 'id'), COALESCE(MAX(id), 1)) FROM bookings;
+SELECT setval(pg_get_serial_sequence('contacts', 'id'), COALESCE(MAX(id), 1)) FROM contacts;
+
+-- 11.10 Supabase Storage 'packages' Bucket & RLS Policies
+-- Enables public read and direct upload/update to the 'packages' storage bucket
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('packages', 'packages', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+-- Storage object policies for 'packages' bucket
+DROP POLICY IF EXISTS "Public read packages storage" ON storage.objects;
+CREATE POLICY "Public read packages storage" ON storage.objects
+FOR SELECT USING (bucket_id = 'packages');
+
+DROP POLICY IF EXISTS "Allow upload to packages storage" ON storage.objects;
+CREATE POLICY "Allow upload to packages storage" ON storage.objects
+FOR INSERT WITH CHECK (bucket_id = 'packages');
+
+DROP POLICY IF EXISTS "Allow update to packages storage" ON storage.objects;
+CREATE POLICY "Allow update to packages storage" ON storage.objects
+FOR UPDATE USING (bucket_id = 'packages') WITH CHECK (bucket_id = 'packages');
+
+DROP POLICY IF EXISTS "Allow delete from packages storage" ON storage.objects;
+CREATE POLICY "Allow delete from packages storage" ON storage.objects
+FOR DELETE USING (bucket_id = 'packages');
+
+
+
+

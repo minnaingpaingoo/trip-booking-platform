@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../state/providers.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/config/supabase_config.dart';
 import '../auth/login_screen.dart';
-import '../admin/admin_dashboard_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -12,9 +10,7 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isAuthenticated = ref.watch(authNotifierProvider);
-    final authRepo = ref.watch(authRepositoryProvider);
-    final user = authRepo.getUserProfile();
-    final isConfigured = SupabaseConfig.isConfigured;
+    final user = ref.watch(userProfileProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -117,6 +113,11 @@ class ProfileScreen extends ConsumerWidget {
                         leading: const Icon(Icons.phone_outlined, color: AppTheme.primary),
                         title: const Text('Phone Number'),
                         subtitle: Text(user['phone'].isNotEmpty ? user['phone'] : 'Not provided'),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.edit_outlined, size: 20, color: AppTheme.primary),
+                          tooltip: 'Update Phone Number',
+                          onPressed: () => _showEditPhoneDialog(context, ref, user['phone']),
+                        ),
                       ),
                       const Divider(height: 1),
                       ListTile(
@@ -130,81 +131,6 @@ class ProfileScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
             ],
-
-            // Backend Status Banner
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isConfigured ? Colors.green.shade50 : Colors.blue.shade50,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isConfigured ? Colors.green.shade200 : Colors.blue.shade200,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    isConfigured ? Icons.cloud_done : Icons.cloud_queue,
-                    color: isConfigured ? const Color(0xFF028A66) : AppTheme.primary,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isConfigured ? 'Connected to Supabase' : 'Offline / Demo Mode',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: isConfigured ? const Color(0xFF028A66) : AppTheme.primary,
-                            fontSize: 13,
-                          ),
-                        ),
-                        Text(
-                          isConfigured
-                              ? 'Live PostgreSQL Database & Storage active'
-                              : 'Connect in supabase_config.dart to sync live',
-                          style: TextStyle(color: Colors.grey.shade700, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 24),
-
-            // Admin Dashboard Portal Card
-            Card(
-              elevation: 1.5,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                leading: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppTheme.primaryDark, AppTheme.primary],
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.admin_panel_settings, color: Colors.white, size: 22),
-                ),
-                title: const Text('Admin Dashboard Portal', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                subtitle: const Text('Manage bookings, packages, categories & rates', style: TextStyle(fontSize: 12)),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 14),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const AdminDashboardScreen()),
-                  );
-                },
-              ),
-            ),
-
-            const SizedBox(height: 16),
-
             // Agency Support Card
             Card(
               child: Padding(
@@ -281,4 +207,94 @@ class ProfileScreen extends ConsumerWidget {
       },
     );
   }
+
+  void _showEditPhoneDialog(BuildContext context, WidgetRef ref, String currentPhone) {
+    final controller = TextEditingController(text: currentPhone);
+    final formKey = GlobalKey<FormState>();
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.phone, color: AppTheme.primary),
+            SizedBox(width: 8),
+            Text('Update Phone Number', style: TextStyle(fontSize: 18)),
+          ],
+        ),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter your active mobile phone number for trip confirmations and voucher updates.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: controller,
+                keyboardType: TextInputType.phone,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Phone Number',
+                  hintText: 'e.g. 09xxxxxxxxx',
+                  prefixIcon: const Icon(Icons.phone_outlined),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                validator: (val) {
+                  if (val == null || val.trim().isEmpty) {
+                    return 'Please enter your phone number';
+                  }
+                  if (val.trim().length < 6) {
+                    return 'Please enter a valid phone number';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (!formKey.currentState!.validate()) return;
+              final newPhone = controller.text.trim();
+              Navigator.pop(dialogCtx);
+
+              try {
+                await ref.read(authNotifierProvider.notifier).updateProfile(phone: newPhone);
+                ref.read(userProfileVersionProvider.notifier).state++;
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Phone number updated successfully!'),
+                      backgroundColor: Color(0xFF06D6A0),
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Failed to update phone: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
 }
+

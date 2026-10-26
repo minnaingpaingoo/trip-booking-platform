@@ -95,7 +95,7 @@ class AdminOverviewView extends ConsumerWidget {
   Widget _buildHeaderBanner(BuildContext context, WidgetRef ref, AdminStats stats) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [AppTheme.primaryDark, AppTheme.primary],
@@ -111,10 +111,13 @@ class AdminOverviewView extends ConsumerWidget {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 14,
         children: [
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Container(
                 padding: const EdgeInsets.all(8),
@@ -125,42 +128,40 @@ class AdminOverviewView extends ConsumerWidget {
                 child: const Icon(Icons.shield_outlined, color: Colors.white, size: 24),
               ),
               const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Trip Booking Platform — Admin Console',
-                      style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
-                    ),
-                    Text(
-                      'Live PostgreSQL & Supabase connected • Real-time travel management',
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
-                    ),
-                  ],
-                ),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Trip Admin Console',
+                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    'Live PostgreSQL & Supabase connected',
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
               ),
-              if (stats.pendingBookings > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.amber.shade400,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.notifications_active, color: Colors.black87, size: 16),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${stats.pendingBookings} Pending Requests',
-                        style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
             ],
           ),
+          if (stats.pendingBookings > 0)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade400,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.notifications_active, color: Colors.black87, size: 16),
+                  const SizedBox(width: 6),
+                  Text(
+                    '${stats.pendingBookings} Pending Requests',
+                    style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.bold, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
@@ -201,15 +202,16 @@ class AdminOverviewView extends ConsumerWidget {
     return LayoutBuilder(builder: (context, constraints) {
       final width = constraints.maxWidth;
       final crossAxisCount = width > 1100 ? 4 : (width > 600 ? 2 : 1);
+      final extent = width > 600 ? 116.0 : 98.0;
 
       return GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: crossAxisCount,
-          crossAxisSpacing: 16,
-          mainAxisSpacing: 16,
-          mainAxisExtent: 120,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 14,
+          mainAxisExtent: extent,
         ),
         itemCount: cards.length,
         itemBuilder: (context, index) {
@@ -327,8 +329,10 @@ class AdminOverviewView extends ConsumerWidget {
             const SizedBox(height: 16),
 
             // Legend
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+            Wrap(
+              spacing: 24,
+              runSpacing: 12,
+              alignment: WrapAlignment.spaceAround,
               children: [
                 _buildLegendItem('Confirmed', stats.confirmedBookings, '$confirmedPct%', const Color(0xFF06D6A0)),
                 _buildLegendItem('Pending', stats.pendingBookings, '$pendingPct%', Colors.amber.shade600),

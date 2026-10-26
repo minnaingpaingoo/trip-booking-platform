@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/supabase_config.dart';
 import 'core/theme/app_theme.dart';
-import 'presentation/screens/main_nav_screen.dart';
+import 'presentation/screens/splash/splash_screen.dart';
 
 /// Global HTTP overrides to bypass SSL handshake verification errors
 /// on older Android devices (Android 8.0) and proxy/VPN networks
@@ -76,16 +76,16 @@ Future<void> main() async {
   );
 }
 
-class TripBookingApp extends StatelessWidget {
+class TripBookingApp extends ConsumerWidget {
   const TripBookingApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
-      title: 'Trip Booking Platform',
+      title: kIsWeb ? 'Trip Booking Platform — Admin Portal' : 'Trip Booking Platform',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
-      home: const MainNavScreen(),
+      home: const SplashScreen(),
     );
   }
 }

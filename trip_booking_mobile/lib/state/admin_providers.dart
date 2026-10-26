@@ -15,7 +15,8 @@ final adminSearchQueryProvider = StateProvider<String>((ref) => '');
 final adminBookingStatusFilterProvider = StateProvider<int>((ref) => -1);
 
 /// Admin Bookings StateNotifier
-class AdminBookingsNotifier extends StateNotifier<AsyncValue<List<BookingModel>>> {
+class AdminBookingsNotifier
+    extends StateNotifier<AsyncValue<List<BookingModel>>> {
   final Ref _ref;
 
   AdminBookingsNotifier(this._ref) : super(const AsyncValue.loading()) {
@@ -56,12 +57,16 @@ class AdminBookingsNotifier extends StateNotifier<AsyncValue<List<BookingModel>>
 }
 
 final adminBookingsProvider =
-    StateNotifierProvider<AdminBookingsNotifier, AsyncValue<List<BookingModel>>>((ref) {
-  return AdminBookingsNotifier(ref);
-});
+    StateNotifierProvider<
+      AdminBookingsNotifier,
+      AsyncValue<List<BookingModel>>
+    >((ref) {
+      return AdminBookingsNotifier(ref);
+    });
 
 /// Admin Packages StateNotifier
-class AdminPackagesNotifier extends StateNotifier<AsyncValue<List<PackageModel>>> {
+class AdminPackagesNotifier
+    extends StateNotifier<AsyncValue<List<PackageModel>>> {
   final Ref _ref;
 
   AdminPackagesNotifier(this._ref) : super(const AsyncValue.loading()) {
@@ -72,42 +77,74 @@ class AdminPackagesNotifier extends StateNotifier<AsyncValue<List<PackageModel>>
     state = const AsyncValue.loading();
     try {
       final repo = _ref.read(packageRepositoryProvider);
-      final pkgs = await repo.getFeaturedPackages();
+      final pkgs = await repo.getAllPackages();
       state = AsyncValue.data(pkgs);
     } catch (e, st) {
       state = AsyncValue.error(e, st);
     }
   }
 
+  Future<bool> togglePopular(int id, bool isPopular) async {
+    final repo = _ref.read(packageRepositoryProvider);
+    final ok = await repo.togglePackagePopular(id, isPopular);
+    if (ok) {
+      await loadPackages();
+      _ref.invalidate(featuredPackagesProvider);
+    }
+    return ok;
+  }
+
   Future<bool> addPackage(PackageModel pkg) async {
     final repo = _ref.read(packageRepositoryProvider);
     await repo.createPackage(pkg);
     await loadPackages();
+    _ref.invalidate(featuredPackagesProvider);
     return true;
   }
 
   Future<bool> updatePackage(PackageModel pkg) async {
     final repo = _ref.read(packageRepositoryProvider);
     final ok = await repo.updatePackage(pkg);
-    if (ok) await loadPackages();
+    if (ok) {
+      await loadPackages();
+      _ref.invalidate(featuredPackagesProvider);
+    }
     return ok;
   }
 
   Future<bool> deletePackage(int id) async {
     final repo = _ref.read(packageRepositoryProvider);
     final ok = await repo.deletePackage(id);
-    if (ok) await loadPackages();
+    if (ok) {
+      await loadPackages();
+      _ref.invalidate(featuredPackagesProvider);
+    }
     return ok;
   }
 }
 
 final adminPackagesProvider =
-    StateNotifierProvider<AdminPackagesNotifier, AsyncValue<List<PackageModel>>>((ref) {
-  return AdminPackagesNotifier(ref);
+    StateNotifierProvider<
+      AdminPackagesNotifier,
+      AsyncValue<List<PackageModel>>
+    >((ref) {
+      return AdminPackagesNotifier(ref);
+    });
+
+/// Live count of popular packages currently active on Tourist Home Screen
+final adminPopularCountProvider = Provider<int>((ref) {
+  final packagesAsync = ref.watch(adminPackagesProvider);
+  return packagesAsync.when(
+    data: (pkgs) => pkgs.where((p) => p.isPopular).length,
+    loading: () => 0,
+    error: (err, stack) => 0,
+  );
 });
 
+
 /// Admin Categories StateNotifier
-class AdminCategoriesNotifier extends StateNotifier<AsyncValue<List<CategoryModel>>> {
+class AdminCategoriesNotifier
+    extends StateNotifier<AsyncValue<List<CategoryModel>>> {
   final Ref _ref;
 
   AdminCategoriesNotifier(this._ref) : super(const AsyncValue.loading()) {
@@ -129,31 +166,44 @@ class AdminCategoriesNotifier extends StateNotifier<AsyncValue<List<CategoryMode
     final repo = _ref.read(packageRepositoryProvider);
     await repo.createCategory(name);
     await loadCategories();
+    _ref.invalidate(categoriesProvider);
     return true;
   }
 
   Future<bool> updateCategory(int id, String name) async {
     final repo = _ref.read(packageRepositoryProvider);
     final ok = await repo.updateCategory(id, name);
-    if (ok) await loadCategories();
+    if (ok) {
+      await loadCategories();
+      _ref.invalidate(categoriesProvider);
+    }
     return ok;
   }
 
   Future<bool> deleteCategory(int id) async {
     final repo = _ref.read(packageRepositoryProvider);
     final ok = await repo.deleteCategory(id);
-    if (ok) await loadCategories();
+    if (ok) {
+      await loadCategories();
+      _ref.invalidate(categoriesProvider);
+      _ref.invalidate(subcategoriesProvider);
+      _ref.read(adminSubcategoriesProvider.notifier).loadSubcategories();
+    }
     return ok;
   }
 }
 
 final adminCategoriesProvider =
-    StateNotifierProvider<AdminCategoriesNotifier, AsyncValue<List<CategoryModel>>>((ref) {
-  return AdminCategoriesNotifier(ref);
-});
+    StateNotifierProvider<
+      AdminCategoriesNotifier,
+      AsyncValue<List<CategoryModel>>
+    >((ref) {
+      return AdminCategoriesNotifier(ref);
+    });
 
 /// Admin Subcategories StateNotifier
-class AdminSubcategoriesNotifier extends StateNotifier<AsyncValue<List<SubcategoryModel>>> {
+class AdminSubcategoriesNotifier
+    extends StateNotifier<AsyncValue<List<SubcategoryModel>>> {
   final Ref _ref;
 
   AdminSubcategoriesNotifier(this._ref) : super(const AsyncValue.loading()) {
@@ -175,28 +225,38 @@ class AdminSubcategoriesNotifier extends StateNotifier<AsyncValue<List<Subcatego
     final repo = _ref.read(packageRepositoryProvider);
     await repo.createSubcategory(subcat);
     await loadSubcategories();
+    _ref.invalidate(subcategoriesProvider);
     return true;
   }
 
   Future<bool> updateSubcategory(SubcategoryModel subcat) async {
     final repo = _ref.read(packageRepositoryProvider);
     final ok = await repo.updateSubcategory(subcat);
-    if (ok) await loadSubcategories();
+    if (ok) {
+      await loadSubcategories();
+      _ref.invalidate(subcategoriesProvider);
+    }
     return ok;
   }
 
   Future<bool> deleteSubcategory(int id) async {
     final repo = _ref.read(packageRepositoryProvider);
     final ok = await repo.deleteSubcategory(id);
-    if (ok) await loadSubcategories();
+    if (ok) {
+      await loadSubcategories();
+      _ref.invalidate(subcategoriesProvider);
+    }
     return ok;
   }
 }
 
 final adminSubcategoriesProvider =
-    StateNotifierProvider<AdminSubcategoriesNotifier, AsyncValue<List<SubcategoryModel>>>((ref) {
-  return AdminSubcategoriesNotifier(ref);
-});
+    StateNotifierProvider<
+      AdminSubcategoriesNotifier,
+      AsyncValue<List<SubcategoryModel>>
+    >((ref) {
+      return AdminSubcategoriesNotifier(ref);
+    });
 
 /// Admin KPI Stats Provider
 class AdminStats {

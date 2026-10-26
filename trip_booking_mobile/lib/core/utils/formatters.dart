@@ -10,6 +10,9 @@ class Formatters {
     return '${_currencyFormat.format(amount)} MMK';
   }
 
+  /// Alias for formatCurrency
+  static String currency(num amount) => formatCurrency(amount);
+
   /// Formats date (e.g. 15 Oct 2024)
   static String formatDate(DateTime? date) {
     if (date == null) return '';

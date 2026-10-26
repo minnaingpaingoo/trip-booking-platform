@@ -8,77 +8,67 @@ class AuthRepository {
   }
 
   User? get currentUser => _client?.auth.currentUser;
-  bool get isAuthenticated => _demoUser != null || currentUser != null;
+  bool get isAuthenticated => currentUser != null;
   Stream<AuthState>? get authStateChanges => _client?.auth.onAuthStateChange;
 
-  // Demo user session for offline testing
-  static Map<String, dynamic>? _demoUser;
-
   /// Sign up with Email and Password
-  Future<AuthResponse?> signUp({
+  Future<AuthResponse> signUp({
     required String email,
     required String password,
     required String name,
     required String phone,
   }) async {
-    if (_client != null) {
-      final res = await _client!.auth.signUp(
-        email: email,
-        password: password,
-        data: {
-          'name': name,
-          'phone': phone,
-        },
-      );
-      return res;
+    if (_client == null) {
+      throw Exception('Supabase connection is not configured.');
     }
-
-    // Demo Mode fallback
-    _demoUser = {
-      'name': name,
-      'email': email,
-      'phone': phone,
-    };
-    return null;
+    return await _client!.auth.signUp(
+      email: email,
+      password: password,
+      data: {
+        'name': name,
+        'phone': phone,
+      },
+    );
   }
 
   /// Sign in with Email and Password
-  Future<AuthResponse?> signIn({
+  Future<AuthResponse> signIn({
     required String email,
     required String password,
   }) async {
-    if (_client != null) {
-      final res = await _client!.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
-      return res;
+    if (_client == null) {
+      throw Exception('Supabase connection is not configured.');
     }
-
-    // Demo Mode fallback
-    _demoUser = {
-      'name': email.split('@').first,
-      'email': email,
-      'phone': '',
-    };
-    return null;
+    return await _client!.auth.signInWithPassword(
+      email: email,
+      password: password,
+    );
   }
-
 
   /// Sign Out
   Future<void> signOut() async {
-    _demoUser = null;
     if (_client != null) {
       await _client!.auth.signOut();
     }
   }
 
+  /// Update user profile data (name, phone)
+  Future<void> updateProfile({String? name, String? phone}) async {
+    if (_client == null || currentUser == null) {
+      throw Exception('No active user session to update.');
+    }
+    final currentMeta = currentUser!.userMetadata ?? {};
+    final updatedData = Map<String, dynamic>.from(currentMeta);
+    if (name != null) updatedData['name'] = name;
+    if (phone != null) updatedData['phone'] = phone;
+
+    await _client!.auth.updateUser(
+      UserAttributes(data: updatedData),
+    );
+  }
+
   /// Get Current User Profile Data
   Map<String, dynamic> getUserProfile() {
-    if (_demoUser != null) {
-      return _demoUser!;
-    }
-
     final user = currentUser;
     if (user == null) {
       return {
@@ -89,10 +79,16 @@ class AuthRepository {
     }
 
     final metadata = user.userMetadata ?? {};
+    final phone = (user.phone != null && user.phone!.isNotEmpty)
+        ? user.phone!
+        : (metadata['phone']?.toString() ?? '');
+
     return {
       'name': metadata['name'] ?? user.email?.split('@').first ?? 'User',
       'email': user.email ?? '',
-      'phone': metadata['phone'] ?? '',
+      'phone': phone,
     };
   }
 }
+
+
