@@ -498,7 +498,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                         ),
                       ),
                     ] else if (existing?.pictureUrl != null && existing!.pictureUrl!.isNotEmpty) ...[
-                      // 2. Existing Image from Supabase Storage
+                      // 2. Existing Image from Firebase Storage
                       Container(
                         width: double.infinity,
                         decoration: BoxDecoration(
@@ -539,7 +539,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                                   const SizedBox(width: 8),
                                   const Expanded(
                                     child: Text(
-                                      'Current Image (Stored in Supabase)',
+                                      'Current Image (Stored in Firebase)',
                                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
                                     ),
                                   ),
@@ -590,7 +590,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'Uploaded directly to Supabase Storage (packages bucket)',
+                                'Uploaded directly to Firebase Storage (packages folder)',
                                 style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                               ),
                             ],
@@ -665,7 +665,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                         try {
                           String? finalPicture = existing?.picture;
 
-                          // 1. If user selected a new local image, upload to Supabase Storage
+                          // 1. If user selected a new local image, upload to Firebase Storage
                           if (selectedImageBytes != null) {
                             final repo = ref.read(packageRepositoryProvider);
                             final uploadedUrl = await repo.uploadImage(
@@ -679,7 +679,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                             finalPicture = picCtrl.text.trim();
                           }
 
-                          // 2. Create or Update record in Supabase
+                          // 2. Create or Update record in Cloud Firestore
                           if (existing == null) {
                             final newSub = SubcategoryModel(
                               id: 0,
@@ -695,7 +695,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                             if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('Destination created and image saved to Supabase!'),
+                                  content: Text('Destination created and image saved to Firebase Storage!'),
                                   backgroundColor: Colors.green,
                                 ),
                               );
@@ -711,7 +711,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                             );
                             await ref.read(adminSubcategoriesProvider.notifier).updateSubcategory(updated);
 
-                            // Delete old image from Supabase Storage if the picture was changed
+                            // Delete old image from Firebase Storage if the picture was changed
                             if (oldPicture != null && oldPicture.isNotEmpty && oldPicture != finalPicture) {
                               await ref.read(packageRepositoryProvider).deleteImage(
                                 imageUrlOrPath: oldPicture,
@@ -838,7 +838,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                 final oldPicture = s.picture;
                 await ref.read(adminSubcategoriesProvider.notifier).deleteSubcategory(s.id);
 
-                // Clean up destination image from Supabase storage
+                // Clean up destination image from Firebase Storage
                 if (oldPicture != null && oldPicture.isNotEmpty) {
                   await ref.read(packageRepositoryProvider).deleteImage(
                     imageUrlOrPath: oldPicture,

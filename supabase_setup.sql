@@ -29,7 +29,8 @@ CREATE TABLE IF NOT EXISTS packages (
     picture2 VARCHAR(255),
     picture3 VARCHAR(255),
     detail TEXT NOT NULL,
-    no_of_days INT NOT NULL
+    no_of_days INT NOT NULL,
+    is_popular BOOLEAN DEFAULT false
 );
 
 -- 4. Table: car_prices (Family Tour Vehicles)
@@ -415,6 +416,6 @@ DROP POLICY IF EXISTS "Allow delete from packages storage" ON storage.objects;
 CREATE POLICY "Allow delete from packages storage" ON storage.objects
 FOR DELETE USING (bucket_id = 'packages');
 
-
-
+-- 11.11 Popular Tour Packages Column Migration
+ALTER TABLE packages ADD COLUMN IF NOT EXISTS is_popular BOOLEAN DEFAULT false;
 

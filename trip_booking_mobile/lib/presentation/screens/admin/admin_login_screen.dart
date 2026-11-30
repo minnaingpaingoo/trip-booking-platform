@@ -1,8 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../state/providers.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/config/supabase_config.dart';
+import '../../../state/providers.dart';
 import 'admin_dashboard_screen.dart';
 
 class AdminLoginScreen extends ConsumerStatefulWidget {
@@ -14,8 +14,8 @@ class AdminLoginScreen extends ConsumerStatefulWidget {
 
 class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailCtrl = TextEditingController(text: 'admin@tripbooking.com');
-  final _passwordCtrl = TextEditingController(text: 'admin123456');
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorMessage;
@@ -39,30 +39,43 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
     final password = _passwordCtrl.text;
 
     try {
-      await ref.read(authNotifierProvider.notifier).signIn(email, password);
+      await ref
+          .read(authNotifierProvider.notifier)
+          .signInAdmin(email, password);
+
       if (mounted) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const AdminDashboardScreen()),
         );
       }
+    } on FirebaseAuthException catch (e) {
+      setState(() => _errorMessage = _mapFirebaseError(e));
     } catch (e) {
-      final err = e.toString().toLowerCase();
-      if (err.contains('invalid_credentials') || err.contains('invalid login credentials')) {
-        setState(() {
-          _errorMessage = 'Invalid email or password. Please verify your credentials.';
-        });
-      } else if (err.contains('email_not_confirmed')) {
-        setState(() {
-          _errorMessage = 'Email address has not been confirmed yet in Supabase.';
-        });
-      } else {
-        setState(() {
-          _errorMessage = 'Login failed: ${e.toString().replaceAll('Exception:', '').trim()}';
-        });
-      }
+      setState(() {
+        _errorMessage = e.toString().replaceAll('Exception:', '').trim();
+      });
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  String _mapFirebaseError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-credential':
+      case 'user-not-found':
+      case 'wrong-password':
+        return 'Invalid email or password. Please verify your administrator credentials.';
+      case 'invalid-email':
+        return 'Please enter a valid email address.';
+      case 'user-disabled':
+        return 'This administrator account has been disabled.';
+      case 'operation-not-allowed':
+        return 'Email/Password sign-in is not enabled in Firebase Console → Authentication → Sign-in method.';
+      case 'too-many-requests':
+        return 'Too many failed attempts. Please wait a moment and try again.';
+      default:
+        return e.message ?? e.code;
     }
   }
 
@@ -149,7 +162,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Sign in to manage bookings, tours, vehicle rates, and sponsor advertisements.',
+                      'Authorized administrators only. Sign in with your registered email and password.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -157,12 +170,15 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                         height: 1.4,
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 26),
 
                     // Error Box if any
                     if (_errorMessage != null) ...[
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.red.shade50,
                           borderRadius: BorderRadius.circular(12),
@@ -170,12 +186,19 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.error_outline, color: Colors.red, size: 20),
+                            const Icon(
+                              Icons.error_outline,
+                              color: Colors.red,
+                              size: 20,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 _errorMessage!,
-                                style: const TextStyle(color: Colors.red, fontSize: 12),
+                                style: const TextStyle(
+                                  color: Colors.red,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                           ],
@@ -187,17 +210,25 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                     // Email Field
                     TextFormField(
                       controller: _emailCtrl,
+                      enabled: !_isLoading,
                       keyboardType: TextInputType.emailAddress,
                       decoration: InputDecoration(
                         labelText: 'Administrator Email',
+                        hintText: 'admin@tbp.com.mm',
                         prefixIcon: const Icon(Icons.email_outlined),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),
                       ),
                       validator: (val) {
-                        if (val == null || val.trim().isEmpty) return 'Email is required';
-                        if (!val.contains('@')) return 'Enter a valid email address';
+                        if (val == null || val.trim().isEmpty) {
+                          return 'Email is required';
+                        }
+                        if (!val.contains('@')) {
+                          return 'Enter a valid email address';
+                        }
                         return null;
                       },
                     ),
@@ -206,27 +237,38 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                     // Password Field
                     TextFormField(
                       controller: _passwordCtrl,
+                      enabled: !_isLoading,
                       obscureText: _obscurePassword,
                       decoration: InputDecoration(
                         labelText: 'Password',
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
-                          icon: Icon(_obscurePassword ? Icons.visibility_off : Icons.visibility),
-                          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                          onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword,
+                          ),
                         ),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
                         filled: true,
                         fillColor: const Color(0xFFF8FAFC),
                       ),
                       validator: (val) {
-                        if (val == null || val.isEmpty) return 'Password is required';
+                        if (val == null || val.isEmpty) {
+                          return 'Password is required';
+                        }
                         return null;
                       },
                       onFieldSubmitted: (_) => _handleLogin(),
                     ),
                     const SizedBox(height: 24),
 
-                    // Submit Button
+                    // Email Submit Button
                     SizedBox(
                       height: 50,
                       child: ElevatedButton(
@@ -235,32 +277,43 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                           backgroundColor: AppTheme.primary,
                           foregroundColor: Colors.white,
                           elevation: 2,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
                         ),
                         child: _isLoading
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                            )
-                          : const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(Icons.login, size: 20),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Sign In to Dashboard',
-                                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.white,
                                 ),
-                              ],
-                            ),
+                              )
+                            : const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.login, size: 20),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Sign In to Dashboard',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
 
-                    // Database Connection Status Footer
+                    // Auth Backend Status Footer
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.grey.shade100,
                         borderRadius: BorderRadius.circular(12),
@@ -278,8 +331,11 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Supabase Cloud (${SupabaseConfig.directSupabaseUrl.split('//').last.split('.').first})',
-                              style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
+                              'Firebase Auth + Firestore Role Guard (trip-booking-platform-ddb2b)',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey.shade700,
+                              ),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),

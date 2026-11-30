@@ -1,10 +1,11 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:trip_booking_mobile/presentation/screens/admin/views/admin_dates_view.dart';
 import '../../../state/admin_providers.dart';
 import '../../../state/providers.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/config/supabase_config.dart';
 import 'views/admin_overview_view.dart';
 import 'views/admin_bookings_view.dart';
 import 'views/admin_packages_view.dart';
@@ -13,6 +14,7 @@ import 'views/admin_categories_view.dart';
 import 'views/admin_vehicles_view.dart';
 import 'views/admin_ads_view.dart';
 import 'admin_login_screen.dart';
+import '../main_nav_screen.dart';
 
 class AdminDashboardScreen extends ConsumerWidget {
   const AdminDashboardScreen({super.key});
@@ -119,7 +121,7 @@ class AdminDashboardScreen extends ConsumerWidget {
             style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
           ),
           actions: [
-            // Supabase Status Indicator
+            // Cloud Firestore Status Indicator
             Container(
               margin: const EdgeInsets.symmetric(vertical: 12),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -142,7 +144,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                   if (screenWidth > 380) ...[
                     const SizedBox(width: 6),
                     Text(
-                      SupabaseConfig.isConfigured ? 'Live DB' : 'Demo',
+                      Firebase.apps.isNotEmpty ? 'Live DB' : 'Demo',
                       style: const TextStyle(
                         fontSize: 11,
                         color: Colors.green,
@@ -306,7 +308,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
-                            'Supabase Cloud Online',
+                            'Cloud Firestore Online',
                             style: TextStyle(
                               fontSize: 11,
                               color: Colors.grey,
@@ -317,6 +319,31 @@ class AdminDashboardScreen extends ConsumerWidget {
                       ],
                     ),
                     const SizedBox(height: 12),
+                    if (!kIsWeb) ...[
+                      SizedBox(
+                        width: double.infinity,
+                        height: 40,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const MainNavScreen()),
+                            );
+                          },
+                          icon: const Icon(Icons.explore_outlined, size: 16, color: AppTheme.primary),
+                          label: const Text(
+                            'View Tourist App',
+                            style: TextStyle(fontSize: 12, color: AppTheme.primary, fontWeight: FontWeight.bold),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AppTheme.primary),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     SizedBox(
                       width: double.infinity,
                       height: 40,
@@ -497,36 +524,41 @@ class AdminDashboardScreen extends ConsumerWidget {
 
           const Divider(height: 1),
 
-          // Database & Tourist View Footer
+          // Database & Sign Out Footer
           Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                // Live DB Indicator
-                Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF06D6A0),
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Supabase PostgreSQL Online',
+                if (!kIsWeb) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    height: 38,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const MainNavScreen()),
+                        );
+                      },
+                      icon: const Icon(Icons.explore_outlined, size: 16, color: AppTheme.primary),
+                      label: const Text(
+                        'View Tourist App',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey,
-                          fontWeight: FontWeight.w500,
+                          fontSize: 12,
+                          color: AppTheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: AppTheme.primary),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
+                  ),
+                  const SizedBox(height: 8),
+                ],
 
                 // Sign Out Button
                 SizedBox(
@@ -585,34 +617,26 @@ class AdminDashboardScreen extends ConsumerWidget {
           ),
           Row(
             children: [
-              // Supabase Cloud Chip
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
+              // Switch to Tourist App Button (non-web only)
+              if (!kIsWeb) ...[
+                ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const MainNavScreen()),
+                    );
+                  },
+                  icon: const Icon(Icons.travel_explore, size: 16),
+                  label: const Text('View Tourist App', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    minimumSize: const Size(0, 36),
+                  ),
                 ),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade50,
-                  border: Border.all(color: Colors.green.shade200),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.cloud_done, size: 14, color: Colors.green),
-                    const SizedBox(width: 6),
-                    Text(
-                      SupabaseConfig.isConfigured ? 'Live Cloud' : 'Demo Mode',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Colors.green,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 14),
+                const SizedBox(width: 12),
+              ],
 
               // Admin Avatar & Name
               const CircleAvatar(

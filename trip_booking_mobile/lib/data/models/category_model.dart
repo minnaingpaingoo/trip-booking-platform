@@ -7,10 +7,18 @@ class CategoryModel {
     required this.name,
   });
 
-  factory CategoryModel.fromJson(Map<String, dynamic> json) {
+  static int _parseInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim()) ?? 0;
+    return 0;
+  }
+
+  factory CategoryModel.fromJson(Map<String, dynamic> json, {String? docId}) {
+    final parsedId = _parseInt(json['id']);
     return CategoryModel(
-      id: json['id'] as int,
-      name: json['name'] as String? ?? '',
+      id: parsedId != 0 ? parsedId : _parseInt(docId),
+      name: json['name']?.toString() ?? '',
     );
   }
 

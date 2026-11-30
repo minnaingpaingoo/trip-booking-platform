@@ -16,16 +16,33 @@ final bookingRepositoryProvider = Provider((ref) => BookingRepository());
 // Auth State Notifier
 class AuthNotifier extends StateNotifier<bool> {
   final AuthRepository _repo;
+  final Ref _ref;
 
-  AuthNotifier(this._repo) : super(_repo.isAuthenticated) {
-    _repo.authStateChanges?.listen((_) {
-      state = _repo.isAuthenticated;
+  AuthNotifier(this._repo, this._ref) : super(_repo.isAuthenticated) {
+    if (_repo.isAuthenticated) {
+      _repo.refreshProfile().then((_) {
+        _ref.read(userProfileVersionProvider.notifier).state++;
+      });
+    }
+    _repo.authStateChanges?.listen((user) async {
+      state = user != null;
+      if (user != null) {
+        await _repo.refreshProfile();
+      }
+      _ref.read(userProfileVersionProvider.notifier).state++;
     });
   }
 
   Future<void> signIn(String email, String password) async {
     await _repo.signIn(email: email, password: password);
     state = _repo.isAuthenticated;
+    _ref.read(userProfileVersionProvider.notifier).state++;
+  }
+
+  Future<void> signInAdmin(String email, String password) async {
+    await _repo.signInAdmin(email: email, password: password);
+    state = _repo.isAuthenticated;
+    _ref.read(userProfileVersionProvider.notifier).state++;
   }
 
   Future<void> signUp({
@@ -34,22 +51,41 @@ class AuthNotifier extends StateNotifier<bool> {
     required String name,
     required String phone,
   }) async {
-    await _repo.signUp(email: email, password: password, name: name, phone: phone);
+    await _repo.signUp(
+      email: email,
+      password: password,
+      name: name,
+      phone: phone,
+    );
     state = _repo.isAuthenticated;
+    _ref.read(userProfileVersionProvider.notifier).state++;
+  }
+
+  Future<bool> signInWithGoogle() async {
+    final result = await _repo.signInWithGoogle();
+    state = _repo.isAuthenticated;
+    _ref.read(userProfileVersionProvider.notifier).state++;
+    return result != null;
+  }
+
+  Future<void> sendPasswordResetEmail(String email) async {
+    await _repo.sendPasswordResetEmail(email);
   }
 
   Future<void> updateProfile({String? name, String? phone}) async {
     await _repo.updateProfile(name: name, phone: phone);
+    _ref.read(userProfileVersionProvider.notifier).state++;
   }
 
   Future<void> signOut() async {
     await _repo.signOut();
     state = false;
+    _ref.read(userProfileVersionProvider.notifier).state++;
   }
 }
 
 final authNotifierProvider = StateNotifierProvider<AuthNotifier, bool>((ref) {
-  return AuthNotifier(ref.watch(authRepositoryProvider));
+  return AuthNotifier(ref.watch(authRepositoryProvider), ref);
 });
 
 final userProfileVersionProvider = StateProvider<int>((ref) => 0);
@@ -60,27 +96,29 @@ final userProfileProvider = Provider<Map<String, dynamic>>((ref) {
   return ref.watch(authRepositoryProvider).getUserProfile();
 });
 
-// Home Data Providers
-final categoriesProvider = FutureProvider<List<CategoryModel>>((ref) async {
-  return ref.watch(packageRepositoryProvider).getCategories();
+// Home Data Providers (Live streams from Cloud Firestore with graceful fallback)
+final categoriesProvider = StreamProvider<List<CategoryModel>>((ref) {
+  return ref.watch(packageRepositoryProvider).watchCategories();
 });
 
-final featuredPackagesProvider = FutureProvider<List<PackageModel>>((ref) async {
-  return ref.watch(packageRepositoryProvider).getFeaturedPackages();
+final featuredPackagesProvider = StreamProvider<List<PackageModel>>((ref) {
+  return ref.watch(packageRepositoryProvider).watchFeaturedPackages();
 });
 
-final advertisementsProvider = FutureProvider<List<AdvertisementModel>>((ref) async {
-  return ref.watch(packageRepositoryProvider).getAdvertisements();
+final advertisementsProvider = StreamProvider<List<AdvertisementModel>>((ref) {
+  return ref.watch(packageRepositoryProvider).watchAdvertisements();
 });
 
 final subcategoriesProvider =
-    FutureProvider.family<List<SubcategoryModel>, int>((ref, categoryId) async {
-  return ref.watch(packageRepositoryProvider).getSubcategories(categoryId);
+    StreamProvider.family<List<SubcategoryModel>, int>((ref, categoryId) {
+  return ref.watch(packageRepositoryProvider).watchSubcategories(categoryId);
 });
 
 final packagesBySubcategoryProvider =
-    FutureProvider.family<List<PackageModel>, int>((ref, subcategoryId) async {
-  return ref.watch(packageRepositoryProvider).getPackagesBySubcategory(subcategoryId);
+    StreamProvider.family<List<PackageModel>, int>((ref, subcategoryId) {
+  return ref
+      .watch(packageRepositoryProvider)
+      .watchPackagesBySubcategory(subcategoryId);
 });
 
 // Bookings List Notifier

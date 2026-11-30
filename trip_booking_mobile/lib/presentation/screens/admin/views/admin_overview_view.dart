@@ -136,7 +136,7 @@ class AdminOverviewView extends ConsumerWidget {
                     style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   Text(
-                    'Live PostgreSQL & Supabase connected',
+                    'Live Cloud Firestore & Firebase Storage connected',
                     style: TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 ],

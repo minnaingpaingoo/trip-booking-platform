@@ -349,7 +349,7 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        if (b.signatureUrl != null && b.signatureUrl!.isNotEmpty)
+                        if (b.resolvedSignatureUrl != null && b.resolvedSignatureUrl!.isNotEmpty)
                           OutlinedButton.icon(
                             onPressed: () => _showSignatureDialog(b),
                             icon: const Icon(Icons.draw, size: 16, color: Colors.blue),
@@ -448,7 +448,7 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
                 color: Colors.grey.shade50,
               ),
               child: Image.network(
-                b.signatureUrl!,
+                b.resolvedSignatureUrl!,
                 fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) => const Center(child: Text('Signature could not be loaded')),
               ),

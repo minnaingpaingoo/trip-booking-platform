@@ -1,3 +1,5 @@
+import '../services/firebase_storage_service.dart';
+
 class SubcategoryModel {
   final int id;
   final String name;
@@ -13,19 +15,29 @@ class SubcategoryModel {
     this.detail,
   });
 
-  String? get pictureUrl {
-    if (picture == null || picture!.trim().isEmpty) return null;
-    if (picture!.startsWith('http://') || picture!.startsWith('https://')) return picture;
-    return 'https://qzfvfypclmrvojiblusw.supabase.co/storage/v1/object/public/packages/$picture';
+  String? get pictureUrl => FirebaseStorageService.resolveImageUrl(
+        picture,
+        folder: FirebaseStorageService.packagesFolder,
+      );
+
+  static int _parseInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim()) ?? 0;
+    return 0;
   }
 
-  factory SubcategoryModel.fromJson(Map<String, dynamic> json) {
+  factory SubcategoryModel.fromJson(
+    Map<String, dynamic> json, {
+    String? docId,
+  }) {
+    final parsedId = _parseInt(json['id']);
     return SubcategoryModel(
-      id: json['id'] as int,
-      name: json['name'] as String? ?? '',
-      categoryId: json['category_id'] as int? ?? 0,
-      picture: json['picture'] as String?,
-      detail: json['detail'] as String?,
+      id: parsedId != 0 ? parsedId : _parseInt(docId),
+      name: json['name']?.toString() ?? '',
+      categoryId: _parseInt(json['category_id'] ?? json['categoryId']),
+      picture: json['picture']?.toString(),
+      detail: json['detail']?.toString(),
     );
   }
 

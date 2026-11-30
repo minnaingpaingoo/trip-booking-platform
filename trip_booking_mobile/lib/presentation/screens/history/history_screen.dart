@@ -95,14 +95,19 @@ class HistoryScreen extends ConsumerWidget {
               );
             }
 
-            return ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: bookings.length,
-              separatorBuilder: (context, sepIndex) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final b = bookings[index];
-                return _BookingHistoryCard(booking: b);
-              },
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 800),
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: bookings.length,
+                  separatorBuilder: (context, sepIndex) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final b = bookings[index];
+                    return _BookingHistoryCard(booking: b);
+                  },
+                ),
+              ),
             );
           },
           loading: () => const Center(child: CircularProgressIndicator()),

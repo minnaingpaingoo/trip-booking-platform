@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/firebase_storage_service.dart';
 
 class BookingModel {
   final int id;
@@ -45,6 +46,11 @@ class BookingModel {
   bool get isConfirmed => status == 1;
   bool get isCancelled => status == 2;
 
+  String? get resolvedSignatureUrl => FirebaseStorageService.resolveImageUrl(
+        signatureUrl,
+        folder: FirebaseStorageService.signaturesFolder,
+      );
+
   String get statusText {
     if (status == 0) return 'Pending Confirmation';
     if (status == 1) return 'Confirmed';
@@ -62,31 +68,98 @@ class BookingModel {
     return Colors.grey;
   }
 
-  factory BookingModel.fromJson(Map<String, dynamic> json) {
+  BookingModel copyWith({
+    int? id,
+    String? userId,
+    String? name,
+    String? email,
+    String? phone,
+    int? packageId,
+    String? packageName,
+    int? price,
+    int? quantity,
+    int? carPrice,
+    int? totalPrice,
+    String? departureDate,
+    String? arrivalDate,
+    String? bookingDate,
+    String? message,
+    int? status,
+    String? cancelBy,
+    bool clearCancelBy = false,
+    String? signatureUrl,
+  }) {
     return BookingModel(
-      id: json['id'] as int,
-      userId: json['user_id'] as String?,
-      name: json['name'] as String? ?? '',
-      email: json['email'] as String? ?? '',
-      phone: json['phone'] as String? ?? '',
-      packageId: json['package_id'] as int? ?? 0,
-      packageName: json['package_name'] as String? ?? '',
-      price: (json['price'] as num?)?.toInt() ?? 0,
-      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
-      carPrice: (json['car_price'] as num?)?.toInt() ?? 0,
-      totalPrice: (json['total_price'] as num?)?.toInt() ?? 0,
-      departureDate: json['departure_date'] as String? ?? '',
-      arrivalDate: json['arrival_date'] as String? ?? '',
-      bookingDate: json['booking_date'] as String? ?? '',
-      message: json['message'] as String?,
-      status: (json['status'] as num?)?.toInt() ?? 0,
-      cancelBy: json['cancel_by'] as String?,
-      signatureUrl: json['signature_url'] as String?,
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      name: name ?? this.name,
+      email: email ?? this.email,
+      phone: phone ?? this.phone,
+      packageId: packageId ?? this.packageId,
+      packageName: packageName ?? this.packageName,
+      price: price ?? this.price,
+      quantity: quantity ?? this.quantity,
+      carPrice: carPrice ?? this.carPrice,
+      totalPrice: totalPrice ?? this.totalPrice,
+      departureDate: departureDate ?? this.departureDate,
+      arrivalDate: arrivalDate ?? this.arrivalDate,
+      bookingDate: bookingDate ?? this.bookingDate,
+      message: message ?? this.message,
+      status: status ?? this.status,
+      cancelBy: clearCancelBy ? null : (cancelBy ?? this.cancelBy),
+      signatureUrl: signatureUrl ?? this.signatureUrl,
+    );
+  }
+
+  static int _parseInt(dynamic value, {int fallback = 0}) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim()) ?? fallback;
+    return fallback;
+  }
+
+  static String? _parseNullableString(dynamic value) {
+    if (value == null) return null;
+    final str = value.toString();
+    return str.isEmpty ? null : str;
+  }
+
+  factory BookingModel.fromJson(Map<String, dynamic> json, {String? docId}) {
+    final parsedId = _parseInt(
+      json['id'] ?? docId,
+      fallback: docId != null ? docId.hashCode.abs() : 0,
+    );
+
+    return BookingModel(
+      id: parsedId,
+      userId: _parseNullableString(json['user_id'] ?? json['userId']),
+      name: (json['name'] ?? '').toString(),
+      email: (json['email'] ?? '').toString(),
+      phone: (json['phone'] ?? '').toString(),
+      packageId: _parseInt(json['package_id'] ?? json['packageId']),
+      packageName: (json['package_name'] ?? json['packageName'] ?? '').toString(),
+      price: _parseInt(json['price']),
+      quantity: _parseInt(json['quantity'], fallback: 1),
+      carPrice: _parseInt(json['car_price'] ?? json['carPrice']),
+      totalPrice: _parseInt(json['total_price'] ?? json['totalPrice']),
+      departureDate:
+          (json['departure_date'] ?? json['departureDate'] ?? '').toString(),
+      arrivalDate:
+          (json['arrival_date'] ?? json['arrivalDate'] ?? '').toString(),
+      bookingDate:
+          (json['booking_date'] ?? json['bookingDate'] ?? json['created_at'] ?? '')
+              .toString(),
+      message: _parseNullableString(json['message']),
+      status: _parseInt(json['status']),
+      cancelBy: _parseNullableString(json['cancel_by'] ?? json['cancelBy']),
+      signatureUrl:
+          _parseNullableString(json['signature_url'] ?? json['signatureUrl']),
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
+      'id': id,
       'user_id': userId,
       'name': name,
       'email': email,
@@ -99,8 +172,10 @@ class BookingModel {
       'total_price': totalPrice,
       'departure_date': departureDate,
       'arrival_date': arrivalDate,
+      'booking_date': bookingDate,
       'message': message,
       'status': status,
+      'cancel_by': cancelBy,
       'signature_url': signatureUrl,
     };
   }

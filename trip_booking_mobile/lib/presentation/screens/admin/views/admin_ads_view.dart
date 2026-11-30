@@ -228,6 +228,12 @@ class _AdminAdsViewState extends ConsumerState<AdminAdsView> {
             onPressed: () async {
               Navigator.pop(ctx);
               await repo.deleteAdvertisement(ad.id);
+              if (ad.picture.isNotEmpty) {
+                await repo.deleteImage(
+                  imageUrlOrPath: ad.picture,
+                  bucket: 'advertisements',
+                );
+              }
               ref.invalidate(advertisementsProvider);
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(

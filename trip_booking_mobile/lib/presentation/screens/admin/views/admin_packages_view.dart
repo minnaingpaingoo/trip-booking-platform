@@ -178,11 +178,33 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    p.categoryName ?? 'Category #${p.categoryId}',
+                    p.categoryName ?? p.resolvedCategoryName ?? 'Category #${p.categoryId}',
                     style: const TextStyle(color: AppTheme.primaryDark, fontSize: 11, fontWeight: FontWeight.bold),
                   ),
                 ),
                 const Spacer(),
+                if (p.isPopular) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.shade50,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.amber.shade300, width: 0.8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.star, size: 11, color: Colors.amber.shade800),
+                        const SizedBox(width: 3),
+                        Text(
+                          'Popular',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.amber.shade900),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
                 // Photos count badge
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -248,6 +270,30 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                 ),
                 Row(
                   children: [
+                    // Popular Star Toggle
+                    IconButton(
+                      tooltip: p.isPopular ? 'Featured on Home (Click to remove)' : 'Feature on Home Screen (Popular)',
+                      icon: Icon(
+                        p.isPopular ? Icons.star : Icons.star_border,
+                        size: 20,
+                        color: p.isPopular ? Colors.amber.shade700 : Colors.grey,
+                      ),
+                      onPressed: () async {
+                        final nextVal = !p.isPopular;
+                        final ok = await ref.read(adminPackagesProvider.notifier).togglePopular(p.id, nextVal);
+                        if (mounted && ok) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(nextVal
+                                  ? '⭐ "${p.name}" featured on Tourist Home Screen!'
+                                  : '"${p.name}" removed from Home Screen.'),
+                              backgroundColor: nextVal ? const Color(0xFF06D6A0) : const Color(0xFF1D2A44),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      },
+                    ),
                     // Preview
                     IconButton(
                       tooltip: 'Preview Package',
@@ -408,6 +454,7 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
     int activeSlot = 1;
     bool isUploading = false;
     bool showManualUrl = false;
+    bool isPopular = existing?.isPopular ?? false;
 
     showDialog(
       context: context,
@@ -799,7 +846,7 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                                   ),
                                 ),
                               ] else if (currentExistingUrl != null && currentExistingUrl.isNotEmpty) ...[
-                                // Existing Image from Supabase Storage
+                                // Existing Image from Firebase Storage
                                 ClipRect(
                                   child: Image.network(
                                     currentExistingUrl,
@@ -831,7 +878,7 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                                       const SizedBox(width: 6),
                                       const Expanded(
                                         child: Text(
-                                          'Current image (Stored in Supabase)',
+                                          'Current image (Stored in Firebase)',
                                           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
                                         ),
                                       ),
@@ -874,7 +921,7 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          'Uploaded to Supabase Storage (packages bucket)',
+                                          'Uploaded to Firebase Storage (packages folder)',
                                           style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
                                         ),
                                       ],
@@ -951,6 +998,41 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 12),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: isPopular ? Colors.amber.shade50 : Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: isPopular ? Colors.amber.shade400 : Colors.grey.shade300,
+                        ),
+                      ),
+                      child: SwitchListTile(
+                        value: isPopular,
+                        onChanged: isUploading ? null : (val) => setDialogState(() => isPopular = val),
+                        title: Row(
+                          children: [
+                            Icon(
+                              isPopular ? Icons.star : Icons.star_border,
+                              color: isPopular ? Colors.amber.shade800 : Colors.grey,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            const Text(
+                              'Feature on Home Screen',
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                        subtitle: const Text(
+                          'Shown in Popular Tour Packages on Tourist Home Screen',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        activeThumbColor: Colors.amber.shade800,
+                        activeTrackColor: Colors.amber.shade200,
+                        dense: true,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1028,7 +1110,7 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                             orElse: () => CategoryModel(id: selectedCatId, name: ''),
                           );
 
-                          // Create or Update Package in Supabase
+                          // Create or Update Package in Cloud Firestore
                           if (existing == null) {
                             final newPkg = PackageModel(
                               id: 0,
@@ -1042,6 +1124,7 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                               detail: detail,
                               noOfDays: days,
                               categoryName: cat.name,
+                              isPopular: isPopular,
                             );
                             await ref.read(adminPackagesProvider.notifier).addPackage(newPkg);
                             if (dialogCtx.mounted) {
@@ -1072,11 +1155,11 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                               detail: detail,
                               noOfDays: days,
                               categoryName: cat.name,
-                              isPopular: existing.isPopular,
+                              isPopular: isPopular,
                             );
                             await ref.read(adminPackagesProvider.notifier).updatePackage(updated);
 
-                            // Clean up old images from Supabase Storage if replaced or cleared to save storage
+                            // Clean up old images from Firebase Storage if replaced or cleared to save storage
                             if (oldPicture1 != null && oldPicture1.isNotEmpty && oldPicture1 != finalPicture1) {
                               await repo.deleteImage(
                                 imageUrlOrPath: oldPicture1,
@@ -1172,7 +1255,7 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                 final oldPicture3 = p.picture3;
                 await ref.read(adminPackagesProvider.notifier).deletePackage(p.id);
 
-                // Clean up images from Supabase storage
+                // Clean up images from Firebase Storage
                 final repo = ref.read(packageRepositoryProvider);
                 if (oldPicture1 != null && oldPicture1.isNotEmpty) {
                   await repo.deleteImage(imageUrlOrPath: oldPicture1, bucket: 'packages');

@@ -1,58 +1,107 @@
 import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../core/config/supabase_config.dart';
 import '../models/category_model.dart';
 import '../models/subcategory_model.dart';
 import '../models/package_model.dart';
 import '../models/car_price_model.dart';
 import '../models/trip_date_model.dart';
 import '../models/advertisement_model.dart';
+import '../services/firebase_storage_service.dart';
+import '../services/firestore_catalog_service.dart';
 
 class PackageRepository {
-  SupabaseClient? get _client {
-    if (!SupabaseConfig.isConfigured) return null;
-    return Supabase.instance.client;
-  }
+  final FirebaseStorageService _storageService = FirebaseStorageService();
+  final FirestoreCatalogService _firestoreService = FirestoreCatalogService();
 
-  /// 1. Fetch Categories (Ordered Ascending by name)
+  /// 1. Fetch Categories strictly from Cloud Firestore (offline local fallback only)
   Future<List<CategoryModel>> getCategories() async {
-    if (_client != null) {
+    if (FirestoreCatalogService.isAvailable) {
       try {
-        final data = await _client!.from('categories').select().order('name', ascending: true);
-        final list = (data as List).map((e) => CategoryModel.fromJson(e)).toList();
+        final list = await _firestoreService.getCategories();
         if (list.isNotEmpty) {
-          debugPrint('[PackageRepository] Fetched ${list.length} categories from Supabase');
+          debugPrint('[PackageRepository] Fetched ${list.length} categories from Firestore');
           return list;
         }
       } catch (e) {
-        debugPrint('[PackageRepository] getCategories error: $e');
+        debugPrint('[PackageRepository] getCategories Firestore error: $e');
       }
     }
 
+    return _getCategoriesLocalFallback();
+  }
+
+  /// 1b. Stream Categories live from Cloud Firestore for the Home Screen
+  Stream<List<CategoryModel>> watchCategories() async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        await for (final list in _firestoreService.watchCategories()) {
+          if (list.isNotEmpty) {
+            debugPrint('[PackageRepository] Streamed ${list.length} categories from Firestore');
+            yield list;
+            continue;
+          }
+          yield _getCategoriesLocalFallback();
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchCategories Firestore error: $e');
+      }
+    }
+
+    yield _getCategoriesLocalFallback();
+  }
+
+  List<CategoryModel> _getCategoriesLocalFallback() {
     final fallback = List<CategoryModel>.from(_fallbackCategories);
     fallback.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return fallback;
   }
 
-  /// 2. Fetch Subcategories by Category (Ordered Ascending by name)
+  /// 2. Fetch Subcategories by Category strictly from Cloud Firestore (offline local fallback only)
   Future<List<SubcategoryModel>> getSubcategories(int categoryId) async {
-    if (_client != null) {
+    if (FirestoreCatalogService.isAvailable) {
       try {
-        final data = await _client!
-            .from('subcategories')
-            .select()
-            .eq('category_id', categoryId)
-            .order('name', ascending: true);
-        final list = (data as List).map((e) => SubcategoryModel.fromJson(e)).toList();
-        if (list.isNotEmpty) {
-          debugPrint('[PackageRepository] Fetched ${list.length} subcategories for category $categoryId from Supabase');
+        final list = await _firestoreService.getSubcategories(categoryId);
+        if (list != null) {
+          debugPrint('[PackageRepository] Fetched ${list.length} subcategories for category $categoryId from Firestore');
           return list;
         }
       } catch (e) {
-        debugPrint('[PackageRepository] getSubcategories error: $e');
+        debugPrint('[PackageRepository] getSubcategories Firestore error: $e');
       }
     }
 
+    return _getSubcategoriesLocalFallback(categoryId);
+  }
+
+  /// 2b. Stream Subcategories by Category live from Cloud Firestore
+  Stream<List<SubcategoryModel>> watchSubcategories(int categoryId) async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        bool? hasSeededSubcategories;
+        await for (final list in _firestoreService.watchSubcategories(categoryId)) {
+          if (list.isNotEmpty) {
+            hasSeededSubcategories = true;
+            debugPrint('[PackageRepository] Streamed ${list.length} subcategories for category $categoryId from Firestore');
+            yield list;
+            continue;
+          }
+          hasSeededSubcategories ??= await _firestoreService.hasAnySubcategories();
+          if (hasSeededSubcategories) {
+            yield const [];
+          } else {
+            yield _getSubcategoriesLocalFallback(categoryId);
+          }
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchSubcategories Firestore error: $e');
+      }
+    }
+
+    yield _getSubcategoriesLocalFallback(categoryId);
+  }
+
+  List<SubcategoryModel> _getSubcategoriesLocalFallback(int categoryId) {
     final fallback = _fallbackSubcategories
         .where((s) => s.categoryId == categoryId)
         .toList();
@@ -60,22 +109,17 @@ class PackageRepository {
     return fallback;
   }
 
-  /// 3. Fetch Packages by Subcategory
+  /// 3. Fetch Packages by Subcategory strictly from Cloud Firestore (offline local fallback only)
   Future<List<PackageModel>> getPackagesBySubcategory(int subcategoryId) async {
-    if (_client != null) {
+    if (FirestoreCatalogService.isAvailable) {
       try {
-        final data = await _client!
-            .from('packages')
-            .select()
-            .eq('subcategory_id', subcategoryId)
-            .order('id');
-        final list = (data as List).map((e) => PackageModel.fromJson(e)).toList();
-        if (list.isNotEmpty) {
-          debugPrint('[PackageRepository] Fetched ${list.length} packages for subcategory $subcategoryId from Supabase');
+        final list = await _firestoreService.getPackagesBySubcategory(subcategoryId);
+        if (list != null) {
+          debugPrint('[PackageRepository] Fetched ${list.length} packages for subcategory $subcategoryId from Firestore');
           return list;
         }
       } catch (e) {
-        debugPrint('[PackageRepository] getPackagesBySubcategory error: $e');
+        debugPrint('[PackageRepository] getPackagesBySubcategory Firestore error: $e');
       }
     }
 
@@ -84,87 +128,128 @@ class PackageRepository {
         .toList();
   }
 
-  /// 4. Fetch All Featured / Popular Packages (shown on Tourist Home Screen)
-  Future<List<PackageModel>> getFeaturedPackages() async {
-    if (_client != null) {
+  /// 3b. Stream Packages by Subcategory live from Cloud Firestore
+  Stream<List<PackageModel>> watchPackagesBySubcategory(int subcategoryId) async* {
+    if (FirestoreCatalogService.isAvailable) {
       try {
-        final data = await _client!
-            .from('packages')
-            .select()
-            .eq('is_popular', true)
-            .order('id', ascending: false);
-        final list = (data as List).map((e) => PackageModel.fromJson(e)).toList();
-        if (list.isNotEmpty) {
-          debugPrint('[PackageRepository] Fetched ${list.length} popular packages from Supabase');
-          return list;
+        await for (final allPackages in _firestoreService.watchAllPackages()) {
+          if (allPackages.isEmpty) {
+            yield _fallbackPackages
+                .where((p) => p.subcategoryId == subcategoryId)
+                .toList();
+            continue;
+          }
+          final filtered = allPackages
+              .where((p) => p.subcategoryId == subcategoryId)
+              .toList();
+          debugPrint('[PackageRepository] Streamed ${filtered.length} packages for subcategory $subcategoryId from Firestore');
+          yield filtered;
         }
+        return;
       } catch (e) {
-        debugPrint('[PackageRepository] getFeaturedPackages is_popular error: $e');
-        // Fallback to limit 8 if is_popular column is not yet queried or empty
-        try {
-          final fallbackData = await _client!.from('packages').select().limit(8);
-          final fallbackList = (fallbackData as List).map((e) => PackageModel.fromJson(e)).toList();
-          if (fallbackList.isNotEmpty) return fallbackList;
-        } catch (_) {}
+        debugPrint('[PackageRepository] watchPackagesBySubcategory Firestore error: $e');
       }
     }
 
-    final popular = _fallbackPackages.where((p) => p.isPopular).toList();
-    return popular.isNotEmpty ? popular : _fallbackPackages.take(4).toList();
+    yield _fallbackPackages
+        .where((p) => p.subcategoryId == subcategoryId)
+        .toList();
   }
 
-  /// 4b. Fetch All Packages (for Admin Management)
-  Future<List<PackageModel>> getAllPackages() async {
-    if (_client != null) {
+  /// 4. Fetch Featured / Popular Packages strictly from Cloud Firestore (Tourist Home Screen)
+  Future<List<PackageModel>> getFeaturedPackages() async {
+    if (FirestoreCatalogService.isAvailable) {
       try {
-        final data = await _client!.from('packages').select().order('id');
-        final list = (data as List).map((e) => PackageModel.fromJson(e)).toList();
-        if (list.isNotEmpty) {
+        final list = await _firestoreService.getPopularPackages();
+        if (list != null) {
+          debugPrint('[PackageRepository] Fetched ${list.length} popular packages from Firestore');
           return list;
         }
       } catch (e) {
-        debugPrint('[PackageRepository] getAllPackages error: $e');
+        debugPrint('[PackageRepository] getFeaturedPackages Firestore error: $e');
+      }
+    }
+
+    return _getFeaturedPackagesLocalFallback();
+  }
+
+  /// 4a. Stream Popular Tour Packages live from Cloud Firestore for the Home Screen
+  Stream<List<PackageModel>> watchFeaturedPackages() async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        await for (final allPackages in _firestoreService.watchAllPackages()) {
+          if (allPackages.isEmpty) {
+            yield _getFeaturedPackagesLocalFallback();
+            continue;
+          }
+          final popular = allPackages.where((p) => p.isPopular).toList()
+            ..sort((a, b) => b.id.compareTo(a.id));
+          debugPrint(
+            '[PackageRepository] Streamed ${popular.length} popular packages (of ${allPackages.length}) from Firestore',
+          );
+          yield popular;
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchFeaturedPackages Firestore error: $e');
+      }
+    }
+
+    yield _getFeaturedPackagesLocalFallback();
+  }
+
+  List<PackageModel> _getFeaturedPackagesLocalFallback() {
+    return _fallbackPackages.where((p) => p.isPopular).toList();
+  }
+
+  /// 4b. Fetch All Packages from Cloud Firestore (for Admin Management)
+  Future<List<PackageModel>> getAllPackages() async {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        final list = await _firestoreService.getAllPackages();
+        if (list.isNotEmpty) {
+          debugPrint('[PackageRepository] Fetched ${list.length} packages from Firestore');
+          return list;
+        }
+      } catch (e) {
+        debugPrint('[PackageRepository] getAllPackages Firestore error: $e');
       }
     }
 
     return _fallbackPackages;
   }
 
-  /// 4c. Toggle Popular Package Status
+  /// 4c. Toggle Popular Package Status in Cloud Firestore
   Future<bool> togglePackagePopular(int packageId, bool isPopular) async {
-    if (_client != null) {
-      try {
-        await _client!
-            .from('packages')
-            .update({'is_popular': isPopular})
-            .eq('id', packageId);
-        return true;
-      } catch (e) {
-        debugPrint('[PackageRepository] togglePackagePopular error: $e');
-        rethrow;
-      }
-    }
+    PackageModel? updatedPkg;
 
     final index = _fallbackPackages.indexWhere((p) => p.id == packageId);
     if (index != -1) {
-      _fallbackPackages[index] = _fallbackPackages[index].copyWith(isPopular: isPopular);
+      _fallbackPackages[index] =
+          _fallbackPackages[index].copyWith(isPopular: isPopular);
+      updatedPkg = _fallbackPackages[index];
+    }
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.setPackagePopular(
+        packageId,
+        isPopular,
+        packageData: updatedPkg,
+      );
       return true;
     }
-    return false;
+
+    return index != -1;
   }
 
-  /// 5. Fetch Car Prices for Family Tour Package
+  /// 5. Fetch Car Prices for Family Tour Package from Cloud Firestore
   Future<CarPriceModel?> getCarPrice(int packageId) async {
-    if (_client != null) {
+    if (FirestoreCatalogService.isAvailable) {
       try {
-        final data = await _client!
-            .from('car_prices')
-            .select()
-            .eq('package_id', packageId)
-            .maybeSingle();
-        if (data != null) return CarPriceModel.fromJson(data);
+        final carPrice = await _firestoreService.getCarPrice(packageId);
+        if (carPrice != null) return carPrice;
       } catch (e) {
-        // Fallback
+        debugPrint('[PackageRepository] getCarPrice Firestore error: $e');
       }
     }
 
@@ -176,18 +261,16 @@ class PackageRepository {
 
   Future<CarPriceModel?> getCarPriceByPackage(int packageId) => getCarPrice(packageId);
 
-  /// 6. Fetch Scheduled Trip Dates for Regular Tour Package
+  /// 6. Fetch Scheduled Trip Dates for Regular Tour Package from Cloud Firestore
   Future<List<TripDateModel>> getTripDates(int packageId) async {
-    if (_client != null) {
+    if (FirestoreCatalogService.isAvailable) {
       try {
-        final data = await _client!
-            .from('trip_dates')
-            .select()
-            .eq('package_id', packageId)
-            .order('departure_date');
-        return (data as List).map((e) => TripDateModel.fromJson(e)).toList();
+        final dates = await _firestoreService.getTripDates(packageId);
+        if (dates != null && dates.isNotEmpty) {
+          return dates;
+        }
       } catch (e) {
-        // Fallback
+        debugPrint('[PackageRepository] getTripDates Firestore error: $e');
       }
     }
 
@@ -206,18 +289,42 @@ class PackageRepository {
 
   Future<List<TripDateModel>> getTripDatesByPackage(int packageId) => getTripDates(packageId);
 
-  /// 7. Fetch Advertisements
+  /// 7. Fetch Advertisements / Sponsors strictly from Cloud Firestore (offline local fallback only)
   Future<List<AdvertisementModel>> getAdvertisements() async {
-    if (_client != null) {
+    if (FirestoreCatalogService.isAvailable) {
       try {
-        final data = await _client!.from('advertisements').select().limit(5);
-        return (data as List).map((e) => AdvertisementModel.fromJson(e)).toList();
+        final list = await _firestoreService.getAdvertisements();
+        if (list.isNotEmpty) {
+          debugPrint('[PackageRepository] Fetched ${list.length} sponsors from Firestore');
+          return list;
+        }
       } catch (e) {
-        // Fallback
+        debugPrint('[PackageRepository] getAdvertisements Firestore error: $e');
       }
     }
 
     return _fallbackAds;
+  }
+
+  /// 7b. Stream Advertisements / Sponsors live from Cloud Firestore for the Home Screen
+  Stream<List<AdvertisementModel>> watchAdvertisements() async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        await for (final list in _firestoreService.watchAdvertisements()) {
+          if (list.isNotEmpty) {
+            debugPrint('[PackageRepository] Streamed ${list.length} sponsors from Firestore');
+            yield list;
+            continue;
+          }
+          yield _fallbackAds;
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchAdvertisements Firestore error: $e');
+      }
+    }
+
+    yield _fallbackAds;
   }
 
   static String _formatDate(DateTime dt) =>
@@ -261,6 +368,7 @@ class PackageRepository {
       detail: '3 Nights & 4 Days Trip. Services include: Tour guide, Breakfast & Lunch Set, Selected vehicle, Hotel pick up and drop off, boat fee. Visiting: Dhammayangyi Temple, Shwezigon Pagoda, Ananda Temple, Mount Popa.',
       noOfDays: 4,
       categoryName: 'Family Tours',
+      isPopular: true,
     ),
     PackageModel(
       id: 13,
@@ -273,6 +381,7 @@ class PackageRepository {
       detail: '2 Nights & 3 Days Trip. Services include: Tour guide, Breakfast & Lunch Set, Selected private car, Hotel pickup. Visiting: Bayin Nyi Cave, Yathae Pyan Cave, Kyauk Kalap, Sadan Cave.',
       noOfDays: 3,
       categoryName: 'Family Tours',
+      isPopular: true,
     ),
     PackageModel(
       id: 17,
@@ -296,6 +405,7 @@ class PackageRepository {
       detail: '1 Night & 2 Days Trip. VIP Air-conditioned Express, Hotel pick up and drop off, Breakfast & Lunch Set, Beachfront accommodation.',
       noOfDays: 2,
       categoryName: 'Beach Relax Tours',
+      isPopular: true,
     ),
     PackageModel(
       id: 29,
@@ -308,6 +418,7 @@ class PackageRepository {
       detail: '3 Nights & 4 Days Island Adventure. Domestic Flight tickets, Speedboat transfers, Snorkeling equipment, Island 115, Bo Cho Island, Cock’s Comb Island.',
       noOfDays: 4,
       categoryName: 'Island Tours',
+      isPopular: true,
     ),
     PackageModel(
       id: 31,
@@ -344,14 +455,17 @@ class PackageRepository {
   // Admin CRUD Methods
   // ==========================================
 
-  /// Fetch all subcategories across all categories (Ordered Ascending by name)
+  /// Fetch all subcategories across all categories from Cloud Firestore (Ordered A-Z by name)
   Future<List<SubcategoryModel>> getAllSubcategories() async {
-    if (_client != null) {
+    if (FirestoreCatalogService.isAvailable) {
       try {
-        final data = await _client!.from('subcategories').select().order('name', ascending: true);
-        return (data as List).map((e) => SubcategoryModel.fromJson(e)).toList();
+        final list = await _firestoreService.getAllSubcategories();
+        if (list.isNotEmpty) {
+          debugPrint('[PackageRepository] Fetched ${list.length} subcategories from Firestore');
+          return list;
+        }
       } catch (e) {
-        debugPrint('getAllSubcategories error: $e');
+        debugPrint('[PackageRepository] getAllSubcategories Firestore error: $e');
       }
     }
     final fallback = List<SubcategoryModel>.from(_fallbackSubcategories);
@@ -359,34 +473,15 @@ class PackageRepository {
     return fallback;
   }
 
-  /// Package: Create
+  /// Package: Create in Cloud Firestore
   Future<PackageModel> createPackage(PackageModel package) async {
-    if (_client != null) {
-      try {
-        final payload = {
-          'name': package.name,
-          'category_id': package.categoryId,
-          'subcategory_id': package.subcategoryId,
-          'price': package.price,
-          'picture1': package.picture1,
-          'picture2': package.picture2,
-          'picture3': package.picture3,
-          'detail': package.detail,
-          'no_of_days': package.noOfDays,
-          'is_popular': package.isPopular,
-        };
-        final data = await _client!.from('packages').insert(payload).select().single();
-        final created = PackageModel.fromJson(data);
-        _fallbackPackages.removeWhere((p) => p.id == created.id);
-        _fallbackPackages.add(created);
-        return created;
-      } catch (e) {
-        debugPrint('createPackage error: $e');
-        rethrow;
-      }
-    }
-    final newPkg = PackageModel(
-      id: DateTime.now().millisecondsSinceEpoch % 100000,
+    final nextId = package.id > 0
+        ? package.id
+        : await _firestoreService.nextId(
+            FirestoreCatalogService.packagesCollection,
+          );
+    final created = PackageModel(
+      id: nextId,
       name: package.name,
       categoryId: package.categoryId,
       subcategoryId: package.subcategoryId,
@@ -396,349 +491,245 @@ class PackageRepository {
       picture3: package.picture3,
       detail: package.detail,
       noOfDays: package.noOfDays,
+      categoryName: package.categoryName,
       isPopular: package.isPopular,
     );
-    _fallbackPackages.add(newPkg);
-    return newPkg;
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertPackage(created);
+    }
+
+    _fallbackPackages.removeWhere((p) => p.id == created.id);
+    _fallbackPackages.add(created);
+    return created;
   }
 
-  /// Package: Update
+  /// Package: Update in Cloud Firestore
   Future<bool> updatePackage(PackageModel package) async {
-    if (_client != null) {
-      try {
-        await _client!.from('packages').update({
-          'name': package.name,
-          'category_id': package.categoryId,
-          'subcategory_id': package.subcategoryId,
-          'price': package.price,
-          'picture1': package.picture1,
-          'picture2': package.picture2,
-          'picture3': package.picture3,
-          'detail': package.detail,
-          'no_of_days': package.noOfDays,
-          'is_popular': package.isPopular,
-        }).eq('id', package.id);
-        final index = _fallbackPackages.indexWhere((p) => p.id == package.id);
-        if (index != -1) {
-          _fallbackPackages[index] = package;
-        }
-        return true;
-      } catch (e) {
-        debugPrint('updatePackage error: $e');
-        rethrow;
-      }
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertPackage(package);
     }
+
     final index = _fallbackPackages.indexWhere((p) => p.id == package.id);
     if (index != -1) {
       _fallbackPackages[index] = package;
-      return true;
     }
-    return false;
+    return index != -1 || FirestoreCatalogService.isAvailable;
   }
 
-  /// Package: Delete
+  /// Package: Delete from Cloud Firestore
   Future<bool> deletePackage(int packageId) async {
-    if (_client != null) {
-      try {
-        await _client!.from('packages').delete().eq('id', packageId);
-        _fallbackPackages.removeWhere((p) => p.id == packageId);
-        return true;
-      } catch (e) {
-        debugPrint('deletePackage error: $e');
-        rethrow;
-      }
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.deletePackage(packageId);
     }
     _fallbackPackages.removeWhere((p) => p.id == packageId);
     return true;
   }
 
-  /// Category: Create
+  /// Category: Create in Cloud Firestore
   Future<CategoryModel> createCategory(String name) async {
-    if (_client != null) {
-      try {
-        final data = await _client!.from('categories').insert({'name': name}).select().single();
-        final newCat = CategoryModel.fromJson(data);
-        _fallbackCategories.removeWhere((c) => c.id == newCat.id);
-        _fallbackCategories.add(newCat);
-        return newCat;
-      } catch (e) {
-        debugPrint('createCategory error: $e');
-        rethrow;
-      }
+    final nextId = await _firestoreService.nextId(
+      FirestoreCatalogService.categoriesCollection,
+    );
+    final newCat = CategoryModel(id: nextId, name: name);
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertCategory(newCat);
     }
-    final newCat = CategoryModel(id: DateTime.now().millisecondsSinceEpoch % 10000, name: name);
+
+    _fallbackCategories.removeWhere((c) => c.id == newCat.id);
     _fallbackCategories.add(newCat);
     return newCat;
   }
 
-  /// Category: Update
+  /// Category: Update in Cloud Firestore
   Future<bool> updateCategory(int id, String name) async {
-    if (_client != null) {
-      try {
-        await _client!.from('categories').update({'name': name}).eq('id', id);
-        final index = _fallbackCategories.indexWhere((c) => c.id == id);
-        if (index != -1) {
-          _fallbackCategories[index] = CategoryModel(id: id, name: name);
-        }
-        return true;
-      } catch (e) {
-        debugPrint('updateCategory error: $e');
-        rethrow;
-      }
+    final updatedCat = CategoryModel(id: id, name: name);
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertCategory(updatedCat);
     }
+
     final index = _fallbackCategories.indexWhere((c) => c.id == id);
     if (index != -1) {
-      _fallbackCategories[index] = CategoryModel(id: id, name: name);
-      return true;
+      _fallbackCategories[index] = updatedCat;
     }
-    return false;
+    return index != -1 || FirestoreCatalogService.isAvailable;
   }
 
-  /// Category: Delete
+  /// Category: Delete from Cloud Firestore
   Future<bool> deleteCategory(int id) async {
-    if (_client != null) {
-      try {
-        await _client!.from('categories').delete().eq('id', id);
-        _fallbackCategories.removeWhere((c) => c.id == id);
-        return true;
-      } catch (e) {
-        debugPrint('deleteCategory error: $e');
-        rethrow;
-      }
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.deleteCategory(id);
     }
     _fallbackCategories.removeWhere((c) => c.id == id);
     return true;
   }
 
-  /// Subcategory: Create
+  /// Subcategory: Create in Cloud Firestore
   Future<SubcategoryModel> createSubcategory(SubcategoryModel subcat) async {
-    if (_client != null) {
-      try {
-        final payload = {
-          'name': subcat.name,
-          'category_id': subcat.categoryId,
-          'picture': subcat.picture,
-          'detail': subcat.detail,
-        };
-        final data = await _client!.from('subcategories').insert(payload).select().single();
-        final created = SubcategoryModel.fromJson(data);
-        _fallbackSubcategories.removeWhere((s) => s.id == created.id);
-        _fallbackSubcategories.add(created);
-        return created;
-      } catch (e) {
-        debugPrint('createSubcategory error: $e');
-        rethrow;
-      }
-    }
-    final newSub = SubcategoryModel(
-      id: DateTime.now().millisecondsSinceEpoch % 10000,
+    final nextId = subcat.id > 0
+        ? subcat.id
+        : await _firestoreService.nextId(
+            FirestoreCatalogService.subcategoriesCollection,
+          );
+    final created = SubcategoryModel(
+      id: nextId,
       name: subcat.name,
       categoryId: subcat.categoryId,
       picture: subcat.picture,
       detail: subcat.detail,
     );
-    _fallbackSubcategories.add(newSub);
-    return newSub;
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertSubcategory(created);
+    }
+
+    _fallbackSubcategories.removeWhere((s) => s.id == created.id);
+    _fallbackSubcategories.add(created);
+    return created;
   }
 
-  /// Subcategory: Update
+  /// Subcategory: Update in Cloud Firestore
   Future<bool> updateSubcategory(SubcategoryModel subcat) async {
-    if (_client != null) {
-      try {
-        await _client!.from('subcategories').update({
-          'name': subcat.name,
-          'category_id': subcat.categoryId,
-          'picture': subcat.picture,
-          'detail': subcat.detail,
-        }).eq('id', subcat.id);
-        final index = _fallbackSubcategories.indexWhere((s) => s.id == subcat.id);
-        if (index != -1) {
-          _fallbackSubcategories[index] = subcat;
-        }
-        return true;
-      } catch (e) {
-        debugPrint('updateSubcategory error: $e');
-        rethrow;
-      }
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertSubcategory(subcat);
     }
+
     final index = _fallbackSubcategories.indexWhere((s) => s.id == subcat.id);
     if (index != -1) {
       _fallbackSubcategories[index] = subcat;
-      return true;
     }
-    return false;
+    return index != -1 || FirestoreCatalogService.isAvailable;
   }
 
-  /// Subcategory: Delete
+  /// Subcategory: Delete from Cloud Firestore
   Future<bool> deleteSubcategory(int id) async {
-    if (_client != null) {
-      try {
-        await _client!.from('subcategories').delete().eq('id', id);
-        _fallbackSubcategories.removeWhere((s) => s.id == id);
-        return true;
-      } catch (e) {
-        debugPrint('deleteSubcategory error: $e');
-        rethrow;
-      }
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.deleteSubcategory(id);
     }
     _fallbackSubcategories.removeWhere((s) => s.id == id);
     return true;
   }
 
-  /// Car Price: Save (Insert or Update)
+  /// Car Price: Save (Insert or Update in Cloud Firestore)
   Future<bool> saveCarPrice(CarPriceModel carPrice) async {
-    if (_client != null) {
-      try {
-        final payload = {
-          'package_id': carPrice.packageId,
-          'car1_price': carPrice.car1Price,
-          'car2_price': carPrice.car2Price,
-          'car3_price': carPrice.car3Price,
-        };
-        if (carPrice.id > 0) {
-          await _client!.from('car_prices').update(payload).eq('id', carPrice.id);
-        } else {
-          await _client!.from('car_prices').insert(payload);
-        }
-        final index = _fallbackCarPrices.indexWhere((c) => c.packageId == carPrice.packageId);
-        if (index != -1) {
-          _fallbackCarPrices[index] = carPrice;
-        } else {
-          _fallbackCarPrices.add(carPrice);
-        }
-        return true;
-      } catch (e) {
-        debugPrint('saveCarPrice error: $e');
-        rethrow;
-      }
+    CarPriceModel savedModel = carPrice;
+    if (savedModel.id <= 0) {
+      final existing = FirestoreCatalogService.isAvailable
+          ? await _firestoreService.getCarPrice(carPrice.packageId)
+          : null;
+      final resolvedId = existing != null
+          ? existing.id
+          : await _firestoreService.nextId(
+              FirestoreCatalogService.carPricesCollection,
+            );
+      savedModel = CarPriceModel(
+        id: resolvedId,
+        packageId: carPrice.packageId,
+        car1Price: carPrice.car1Price,
+        car2Price: carPrice.car2Price,
+        car3Price: carPrice.car3Price,
+      );
     }
-    final index = _fallbackCarPrices.indexWhere((c) => c.packageId == carPrice.packageId);
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertCarPrice(savedModel);
+    }
+
+    final index =
+        _fallbackCarPrices.indexWhere((c) => c.packageId == savedModel.packageId);
     if (index != -1) {
-      _fallbackCarPrices[index] = carPrice;
+      _fallbackCarPrices[index] = savedModel;
     } else {
-      _fallbackCarPrices.add(carPrice);
+      _fallbackCarPrices.add(savedModel);
     }
     return true;
   }
 
-  /// Trip Date: Create
+  /// Trip Date: Create in Cloud Firestore
   Future<bool> createTripDate(int packageId, String departureDate) async {
-    if (_client != null) {
-      try {
-        await _client!.from('trip_dates').insert({
-          'package_id': packageId,
-          'departure_date': departureDate,
-        });
-        _fallbackTripDates.add(TripDateModel(
-          id: DateTime.now().millisecondsSinceEpoch % 10000,
-          packageId: packageId,
-          departureDate: departureDate,
-        ));
-        return true;
-      } catch (e) {
-        debugPrint('createTripDate error: $e');
-        rethrow;
-      }
-    }
-    _fallbackTripDates.add(TripDateModel(
-      id: DateTime.now().millisecondsSinceEpoch % 10000,
+    final nextId = await _firestoreService.nextId(
+      FirestoreCatalogService.tripDatesCollection,
+    );
+    final created = TripDateModel(
+      id: nextId,
       packageId: packageId,
       departureDate: departureDate,
-    ));
+    );
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertTripDate(created);
+    }
+
+    _fallbackTripDates.removeWhere((d) => d.id == created.id);
+    _fallbackTripDates.add(created);
     return true;
   }
 
-  /// Trip Date: Delete
+  /// Trip Date: Delete from Cloud Firestore
   Future<bool> deleteTripDate(int id) async {
-    if (_client != null) {
-      try {
-        await _client!.from('trip_dates').delete().eq('id', id);
-        _fallbackTripDates.removeWhere((d) => d.id == id);
-        return true;
-      } catch (e) {
-        debugPrint('deleteTripDate error: $e');
-        rethrow;
-      }
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.deleteTripDate(id);
     }
     _fallbackTripDates.removeWhere((d) => d.id == id);
     return true;
   }
 
-  /// Advertisement: Create
-  Future<bool> createAdvertisement(String title, String companyName, String picture) async {
-    if (_client != null) {
-      try {
-        await _client!.from('advertisements').insert({
-          'title': title,
-          'company_name': companyName,
-          'picture': picture,
-        });
-        _fallbackAds.add(AdvertisementModel(
-          id: DateTime.now().millisecondsSinceEpoch % 10000,
-          title: title,
-          companyName: companyName,
-          picture: picture,
-        ));
-        return true;
-      } catch (e) {
-        debugPrint('createAdvertisement error: $e');
-        rethrow;
-      }
-    }
-    _fallbackAds.add(AdvertisementModel(
-      id: DateTime.now().millisecondsSinceEpoch % 10000,
+  /// Advertisement: Create in Cloud Firestore
+  Future<bool> createAdvertisement(
+    String title,
+    String companyName,
+    String picture,
+  ) async {
+    final nextId = await _firestoreService.nextId(
+      FirestoreCatalogService.advertisementsCollection,
+    );
+    final created = AdvertisementModel(
+      id: nextId,
       title: title,
       companyName: companyName,
       picture: picture,
-    ));
+    );
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertAdvertisement(created);
+    }
+
+    _fallbackAds.removeWhere((a) => a.id == created.id);
+    _fallbackAds.add(created);
     return true;
   }
 
-  /// Advertisement: Delete
+  /// Advertisement: Delete from Cloud Firestore
   Future<bool> deleteAdvertisement(int id) async {
-    if (_client != null) {
-      try {
-        await _client!.from('advertisements').delete().eq('id', id);
-        _fallbackAds.removeWhere((a) => a.id == id);
-        return true;
-      } catch (e) {
-        debugPrint('deleteAdvertisement error: $e');
-        rethrow;
-      }
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.deleteAdvertisement(id);
     }
     _fallbackAds.removeWhere((a) => a.id == id);
     return true;
   }
 
-  /// Upload image binary to Supabase Storage bucket ('packages', etc.)
-  /// Returns the public URL of the uploaded image
+  /// Upload image binary to Firebase Storage folder ('packages', 'advertisements', etc.)
+  /// Returns the public download URL of the uploaded image
   Future<String> uploadImage({
     required Uint8List bytes,
     required String originalName,
-    String bucket = 'packages',
+    String bucket = FirebaseStorageService.packagesFolder,
     String prefix = 'dest',
   }) async {
-    if (_client != null) {
+    if (FirebaseStorageService.isAvailable) {
       try {
-        final extension = originalName.contains('.')
-            ? originalName.split('.').last.toLowerCase()
-            : 'jpg';
-        final fileName = '${prefix}_${DateTime.now().millisecondsSinceEpoch}_${DateTime.now().microsecond}.$extension';
-
-        String mimeType = 'image/jpeg';
-        if (extension == 'png') mimeType = 'image/png';
-        if (extension == 'webp') mimeType = 'image/webp';
-        if (extension == 'gif') mimeType = 'image/gif';
-
-        await _client!.storage.from(bucket).uploadBinary(
-              fileName,
-              bytes,
-              fileOptions: FileOptions(contentType: mimeType, upsert: true),
-            );
-
-        final publicUrl = _client!.storage.from(bucket).getPublicUrl(fileName);
-        debugPrint('[PackageRepository] Image uploaded to Supabase Storage ($bucket): $publicUrl');
-        return publicUrl;
+        final downloadUrl = await _storageService.uploadImage(
+          bytes: bytes,
+          originalName: originalName,
+          folder: bucket,
+          prefix: prefix,
+        );
+        debugPrint(
+          '[PackageRepository] Image uploaded to Firebase Storage ($bucket): $downloadUrl',
+        );
+        return downloadUrl;
       } catch (e) {
         debugPrint('[PackageRepository] uploadImage error: $e');
         rethrow;
@@ -747,50 +738,15 @@ class PackageRepository {
     return originalName;
   }
 
-  /// Delete an image from Supabase Storage bucket ('packages', etc.)
-  /// Accepts either a full Supabase public URL or a file path/name
+  /// Delete an image from Firebase Storage folder ('packages', 'advertisements', etc.)
+  /// Accepts either a full Firebase Storage download URL or a file path/name
   Future<bool> deleteImage({
     required String? imageUrlOrPath,
-    String bucket = 'packages',
+    String bucket = FirebaseStorageService.packagesFolder,
   }) async {
-    if (imageUrlOrPath == null || imageUrlOrPath.trim().isEmpty) return false;
-    if (_client == null) return false;
-
-    try {
-      String cleanPath = imageUrlOrPath.trim();
-
-      // If it's a full URL, extract the relative path inside the bucket
-      if (cleanPath.startsWith('http://') || cleanPath.startsWith('https://')) {
-        final bucketMarker = '/storage/v1/object/public/$bucket/';
-        if (cleanPath.contains(bucketMarker)) {
-          cleanPath = cleanPath.substring(cleanPath.indexOf(bucketMarker) + bucketMarker.length);
-        } else {
-          final altMarker = '/$bucket/';
-          if (cleanPath.contains(altMarker)) {
-            cleanPath = cleanPath.split(altMarker).last;
-          } else {
-            // Not a Supabase storage file in this bucket
-            debugPrint('[PackageRepository] deleteImage skipped (not a Supabase URL in $bucket): $imageUrlOrPath');
-            return false;
-          }
-        }
-      }
-
-      // Strip query parameters if present (e.g. ?t=...)
-      if (cleanPath.contains('?')) {
-        cleanPath = cleanPath.split('?').first;
-      }
-
-      if (cleanPath.isEmpty) return false;
-
-      cleanPath = Uri.decodeComponent(cleanPath);
-
-      debugPrint('[PackageRepository] Deleting old image from Supabase Storage ($bucket): $cleanPath');
-      await _client!.storage.from(bucket).remove([cleanPath]);
-      return true;
-    } catch (e) {
-      debugPrint('[PackageRepository] deleteImage warning (ignored): $e');
-      return false;
-    }
+    return _storageService.deleteFile(
+      imageUrlOrPath: imageUrlOrPath,
+      folder: bucket,
+    );
   }
 }

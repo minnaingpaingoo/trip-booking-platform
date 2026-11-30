@@ -31,21 +31,35 @@ class ProfileScreen extends ConsumerWidget {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // User Header
-            Center(
-              child: Column(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: Column(
+              children: [
+                // User Header
+                Center(
+                  child: Column(
                 children: [
                   CircleAvatar(
                     radius: 44,
                     backgroundColor: isAuthenticated ? AppTheme.primary : Colors.grey.shade400,
-                    child: Text(
-                      isAuthenticated && user['name'].isNotEmpty
-                          ? user['name'][0].toUpperCase()
-                          : '?',
-                      style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
+                    backgroundImage: isAuthenticated &&
+                            (user['photoUrl']?.toString().isNotEmpty ?? false)
+                        ? NetworkImage(user['photoUrl'].toString())
+                        : null,
+                    child: (isAuthenticated &&
+                            (user['photoUrl']?.toString().isNotEmpty ?? false))
+                        ? null
+                        : Text(
+                            isAuthenticated && user['name'].isNotEmpty
+                                ? user['name'][0].toUpperCase()
+                                : '?',
+                            style: const TextStyle(
+                              fontSize: 32,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -171,7 +185,9 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );

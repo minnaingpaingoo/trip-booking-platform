@@ -13,13 +13,24 @@ class CarPriceModel {
     required this.car3Price,
   });
 
-  factory CarPriceModel.fromJson(Map<String, dynamic> json) {
+  static int _parseInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value.trim()) ?? 0;
+    return 0;
+  }
+
+  factory CarPriceModel.fromJson(
+    Map<String, dynamic> json, {
+    String? docId,
+  }) {
+    final parsedId = _parseInt(json['id']);
     return CarPriceModel(
-      id: json['id'] as int,
-      packageId: json['package_id'] as int,
-      car1Price: (json['car1_price'] as num?)?.toInt() ?? 0,
-      car2Price: (json['car2_price'] as num?)?.toInt() ?? 0,
-      car3Price: (json['car3_price'] as num?)?.toInt() ?? 0,
+      id: parsedId != 0 ? parsedId : _parseInt(docId),
+      packageId: _parseInt(json['package_id'] ?? json['packageId']),
+      car1Price: _parseInt(json['car1_price'] ?? json['car1Price']),
+      car2Price: _parseInt(json['car2_price'] ?? json['car2Price']),
+      car3Price: _parseInt(json['car3_price'] ?? json['car3Price']),
     );
   }
 

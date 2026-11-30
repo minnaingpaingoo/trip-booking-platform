@@ -71,6 +71,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final featuredAsync = ref.watch(featuredPackagesProvider);
     final adsAsync = ref.watch(advertisementsProvider);
 
+    final media = MediaQuery.of(context);
+    final isLandscape = media.orientation == Orientation.landscape;
+    final screenWidth = media.size.width;
+    final screenHeight = media.size.height;
+    final isPhoneLandscape = isLandscape && screenHeight < 550;
+    final isTabletOrDesktop = screenWidth >= 800;
+
+    final heroHeight = isPhoneLandscape ? 160.0 : (isTabletOrDesktop ? 280.0 : 210.0);
+    final heroViewport = isPhoneLandscape ? 0.72 : (isTabletOrDesktop ? 0.70 : 0.92);
+
     return Scaffold(
       appBar: AppBar(
         title: Column(
@@ -106,106 +116,109 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         },
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Welcome Slogan Header (from PHP index.php #intro)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        AppTheme.primary.withAlpha(20),
-                        AppTheme.primaryLight.withAlpha(35),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.primary.withAlpha(40)),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withAlpha(30),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.travel_explore,
-                          color: AppTheme.primary,
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'WELCOME TO OUR PLATFORM',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: AppTheme.primary,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'We are a leading travel & tour agency across Myanmar',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.grey.shade700,
-                              ),
-                            ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. Welcome Slogan Header (from PHP index.php #intro)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16, isPhoneLandscape ? 8 : 12, 16, isPhoneLandscape ? 8 : 12),
+                    child: Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: isPhoneLandscape ? 10 : 14),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            AppTheme.primary.withAlpha(20),
+                            AppTheme.primaryLight.withAlpha(35),
                           ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
                         ),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppTheme.primary.withAlpha(40)),
                       ),
-                    ],
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: AppTheme.primary.withAlpha(30),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.travel_explore,
+                              color: AppTheme.primary,
+                              size: 24,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'WELCOME TO OUR PLATFORM',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppTheme.primary,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'We are a leading travel & tour agency across Myanmar',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
 
-              // 2. Iconic PHP Hero Destinations Carousel (slider.php)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Featured Destinations',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18),
+                  // 2. Iconic PHP Hero Destinations Carousel (slider.php)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Featured Destinations',
+                          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontSize: 18),
+                        ),
+                        Text(
+                          '${_currentHeroIndex + 1}/${_heroSlides.length}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
                     ),
-                    Text(
-                      '${_currentHeroIndex + 1}/${_heroSlides.length}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.grey.shade600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
+                  ),
+                  const SizedBox(height: 10),
 
-              CarouselSlider(
-                options: CarouselOptions(
-                  height: 210,
-                  autoPlay: true,
-                  autoPlayInterval: const Duration(seconds: 5),
-                  autoPlayAnimationDuration: const Duration(milliseconds: 700),
-                  enlargeCenterPage: true,
-                  viewportFraction: 0.92,
-                  onPageChanged: (index, reason) {
-                    setState(() => _currentHeroIndex = index);
-                  },
-                ),
+                  CarouselSlider(
+                    options: CarouselOptions(
+                      height: heroHeight,
+                      autoPlay: true,
+                      autoPlayInterval: const Duration(seconds: 5),
+                      autoPlayAnimationDuration: const Duration(milliseconds: 700),
+                      enlargeCenterPage: true,
+                      viewportFraction: heroViewport,
+                      onPageChanged: (index, reason) {
+                        setState(() => _currentHeroIndex = index);
+                      },
+                    ),
                 items: _heroSlides.map((slide) {
                   return Container(
                     margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -465,22 +478,77 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: featuredAsync.when(
                   data: (packages) {
                     if (packages.isEmpty) {
-                      return const Center(child: Text('No packages found.'));
-                    }
-                    return ListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: packages.length,
-                      itemBuilder: (context, index) {
-                        final pkg = packages[index];
-                        return PackageCard(
-                          package: pkg,
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PackageDetailScreen(package: pkg),
+                      return Container(
+                        padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 20),
+                        alignment: Alignment.center,
+                        child: Column(
+                          children: [
+                            Icon(Icons.star_outline_rounded, size: 48, color: Colors.grey.shade400),
+                            const SizedBox(height: 12),
+                            Text(
+                              'No popular packages featured yet.',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.grey.shade700,
                               ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+                    return LayoutBuilder(
+                      builder: (context, constraints) {
+                        final width = constraints.maxWidth;
+                        final isTabletOrLarger = width >= 500;
+
+                        if (!isTabletOrLarger) {
+                          // Mobile phone display: single vertical list
+                          return ListView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: packages.length,
+                            itemBuilder: (context, index) {
+                              final pkg = packages[index];
+                              return PackageCard(
+                                package: pkg,
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => PackageDetailScreen(package: pkg),
+                                    ),
+                                  );
+                                },
+                              );
+                            },
+                          );
+                        }
+
+                        // Tablet and larger displays: multi-column responsive grid
+                        return GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 420,
+                            mainAxisSpacing: 16,
+                            crossAxisSpacing: 16,
+                            mainAxisExtent: 330,
+                          ),
+                          itemCount: packages.length,
+                          itemBuilder: (context, index) {
+                            final pkg = packages[index];
+                            return PackageCard(
+                              package: pkg,
+                              margin: EdgeInsets.zero,
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => PackageDetailScreen(package: pkg),
+                                  ),
+                                );
+                              },
                             );
                           },
                         );
@@ -516,10 +584,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(height: 12),
                       CarouselSlider(
                         options: CarouselOptions(
-                          height: 110,
+                          height: isPhoneLandscape ? 85.0 : 110.0,
                           autoPlay: true,
                           enlargeCenterPage: true,
-                          viewportFraction: 0.9,
+                          viewportFraction: isPhoneLandscape ? 0.75 : (isTabletOrDesktop ? 0.65 : 0.90),
                           autoPlayInterval: const Duration(seconds: 4),
                         ),
                         items: ads.map((ad) {
@@ -594,7 +662,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
       ),
-    );
+    ),
+  ),
+);
   }
 
   IconData _getCategoryIcon(String name) {

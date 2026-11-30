@@ -11,14 +11,17 @@ const { exec } = require('child_process');
 const PORT = 54321;
 const TARGET_HOST = 'qzfvfypclmrvojiblusw.supabase.co';
 
-// 1. Establish ADB reverse port forwarding
-exec('adb reverse tcp:54321 tcp:54321', (err, stdout, stderr) => {
-  if (err) {
-    console.log('[ADB] Warning: Could not run adb reverse automatically. Ensure phone is connected with USB debugging.');
-  } else {
-    console.log('[ADB] Successfully forwarded tcp:54321 to Android device.');
-  }
-});
+// 1. Establish ADB reverse port forwarding (and keep alive)
+function ensureAdbReverse() {
+  exec('adb reverse tcp:54321 tcp:54321', (err) => {
+    if (!err) {
+      // successfully forwarded
+    }
+  });
+}
+ensureAdbReverse();
+setInterval(ensureAdbReverse, 10000);
+
 
 // 2. Start HTTP Proxy Server
 const server = http.createServer((req, res) => {

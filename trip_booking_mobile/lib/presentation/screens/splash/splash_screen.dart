@@ -117,13 +117,28 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       final isAuthed = ref.read(authNotifierProvider);
       final Widget nextScreen;
 
+      // Web version is exclusively the Admin Panel Web Portal
       if (kIsWeb) {
-        nextScreen = isAuthed
+        bool isVerifiedAdmin = false;
+        if (isAuthed) {
+          try {
+            isVerifiedAdmin =
+                await ref.read(authRepositoryProvider).isCurrentUserAdmin();
+          } catch (_) {
+            isVerifiedAdmin = false;
+          }
+          if (!isVerifiedAdmin) {
+            await ref.read(authNotifierProvider.notifier).signOut();
+          }
+        }
+        nextScreen = isVerifiedAdmin
             ? const AdminDashboardScreen()
             : const AdminLoginScreen();
       } else {
         nextScreen = const MainNavScreen();
       }
+
+      if (!mounted) return;
 
       Navigator.pushReplacement(
         context,

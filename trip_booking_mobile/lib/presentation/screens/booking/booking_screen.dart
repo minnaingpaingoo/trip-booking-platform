@@ -110,7 +110,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     final departureStr = df.format(_selectedDepartureDate!);
     final arrivalStr = df.format(_calculatedArrivalDate!);
 
-    final bookingPayload = BookingModel(
+    final bookingDraft = BookingModel(
       id: 0,
       name: _nameController.text.trim(),
       email: _emailController.text.trim(),
@@ -123,30 +123,19 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       totalPrice: _calculatedTotalPrice,
       departureDate: departureStr,
       arrivalDate: arrivalStr,
-      bookingDate: DateTime.now().toString(),
+      bookingDate: DateTime.now().toString().substring(0, 19),
       message: _commentController.text.trim(),
-      status: 0,
+      status: 0, // Unconfirmed draft until customer signs and confirms
     );
 
-    try {
-      final created = await ref.read(bookingRepositoryProvider).createBooking(bookingPayload);
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => SignatureScreen(booking: created),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error booking trip: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSubmitting = false);
-    }
+    setState(() => _isSubmitting = false);
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SignatureScreen(booking: bookingDraft),
+      ),
+    );
   }
 
   @override
@@ -216,11 +205,14 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
               padding: const EdgeInsets.all(20),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 860),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                     // Package Summary Card
                     Card(
                       color: Colors.blue.shade50,
@@ -480,12 +472,19 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               const Text('Total Amount', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                              Text(
-                                Formatters.formatCurrency(_calculatedTotalPrice),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 20,
-                                  color: AppTheme.primary,
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: Text(
+                                    Formatters.formatCurrency(_calculatedTotalPrice),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 20,
+                                      color: AppTheme.primary,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -512,6 +511,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 ),
               ),
             ),
+          ),
+        ),
     );
   }
 

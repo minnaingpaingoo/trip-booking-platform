@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "1002881822424",
+    "project_id": "trip-booking-platform-ddb2b",
+    "storage_bucket": "trip-booking-platform-ddb2b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1002881822424:android:7d8a8d8afdf8d3870531ad",
+        "android_client_info": {
+          "package_name": "com.tripbooking.platform.trip_booking_mobile"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1002881822424-ojtdf7mhl032d5ds68u1bigg6h03iovn.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.tripbooking.platform.trip_booking_mobile",
+            "certificate_hash": "80f25c20a41049c0dbefd2d4e02bc60f951afb06"
+          }
+        },
+        {
+          "client_id": "1002881822424-ajolh4upn89l7v6bvtauphrdaonfkjn1.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAm-OFw2nZJOjxanHG0fhybgNsQSjQzWPM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1002881822424-ajolh4upn89l7v6bvtauphrdaonfkjn1.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

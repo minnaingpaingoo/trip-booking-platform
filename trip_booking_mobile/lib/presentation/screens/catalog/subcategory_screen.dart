@@ -57,7 +57,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(categoriesProvider);
     final subcategoriesAsync = ref.watch(subcategoriesProvider(_currentCategory.id));
-    final isWide = MediaQuery.of(context).size.width > 700;
+    final isWide = MediaQuery.of(context).size.width > 500;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAFC),
@@ -482,35 +482,41 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
           onRefresh: () async {
             ref.invalidate(packagesBySubcategoryProvider(selectedSubcategoryId));
           },
-          child: isWide
-              ? GridView.builder(
-                  padding: const EdgeInsets.all(20),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 420,
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 18,
-                    mainAxisExtent: 340,
-                  ),
-                  itemCount: filteredList.length,
-                  itemBuilder: (context, index) {
-                    final pkg = filteredList[index];
-                    return PackageCard(
-                      package: pkg,
-                      onTap: () => _navigateToDetail(pkg),
-                    );
-                  },
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: filteredList.length,
-                  itemBuilder: (context, index) {
-                    final pkg = filteredList[index];
-                    return PackageCard(
-                      package: pkg,
-                      onTap: () => _navigateToDetail(pkg),
-                    );
-                  },
-                ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: isWide
+                  ? GridView.builder(
+                      padding: const EdgeInsets.all(20),
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 420,
+                        mainAxisSpacing: 18,
+                        crossAxisSpacing: 18,
+                        mainAxisExtent: 340,
+                      ),
+                      itemCount: filteredList.length,
+                      itemBuilder: (context, index) {
+                        final pkg = filteredList[index];
+                        return PackageCard(
+                          package: pkg,
+                          margin: EdgeInsets.zero,
+                          onTap: () => _navigateToDetail(pkg),
+                        );
+                      },
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: filteredList.length,
+                      itemBuilder: (context, index) {
+                        final pkg = filteredList[index];
+                        return PackageCard(
+                          package: pkg,
+                          onTap: () => _navigateToDetail(pkg),
+                        );
+                      },
+                    ),
+            ),
+          ),
         );
       },
     );
@@ -539,23 +545,28 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
           ),
         ),
         Expanded(
-          child: isWide
-              ? GridView.builder(
-                  padding: const EdgeInsets.all(20),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 420,
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 18,
-                    mainAxisExtent: 340,
-                  ),
-                  itemCount: 4,
-                  itemBuilder: (context, index) => _buildSkeletonCard(),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: 3,
-                  itemBuilder: (context, index) => _buildSkeletonCard(),
-                ),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: isWide
+                  ? GridView.builder(
+                      padding: const EdgeInsets.all(20),
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 420,
+                        mainAxisSpacing: 18,
+                        crossAxisSpacing: 18,
+                        mainAxisExtent: 340,
+                      ),
+                      itemCount: 4,
+                      itemBuilder: (context, index) => _buildSkeletonCard(),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: 3,
+                      itemBuilder: (context, index) => _buildSkeletonCard(),
+                    ),
+            ),
+          ),
         ),
       ],
     );
