@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../state/providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../data/models/home_config_model.dart';
 import '../auth/login_screen.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -92,7 +93,7 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Login to save digital signatures, view official trip vouchers, and track upcoming travels.',
+                        'Login to upload payment slips, view official trip vouchers, and track upcoming travels.',
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                       ),
@@ -161,7 +162,16 @@ class ProfileScreen extends ConsumerWidget {
                     ListTile(
                       leading: const Icon(Icons.info_outline, color: AppTheme.primary),
                       title: const Text('About Trip Booking Platform'),
-                      subtitle: const Text('Version 1.0.0 (1)'),
+                      subtitle: Builder(
+                        builder: (_) {
+                          final homeConfig =
+                              ref.watch(homeConfigProvider).valueOrNull ??
+                                  HomeConfigModel.defaults();
+                          return Text(
+                            'Version ${homeConfig.appVersion} • Developed by ${homeConfig.developedBy}',
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),

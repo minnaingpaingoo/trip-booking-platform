@@ -11,6 +11,7 @@
         <domain includeSubdomains="true">localhost</domain>
         <domain includeSubdomains="true">firebasestorage.googleapis.com</domain>
         <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">cloudinary.com</domain>
         <trust-anchors>
             <certificates src="system" />
             <certificates src="user" />

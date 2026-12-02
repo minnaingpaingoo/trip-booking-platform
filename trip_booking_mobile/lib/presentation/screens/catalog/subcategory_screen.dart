@@ -23,8 +23,10 @@ class SubcategoryScreen extends ConsumerStatefulWidget {
 }
 
 class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
+  static const int _allSubcategoryId = 0;
+
   late CategoryModel _currentCategory;
-  int? _selectedSubcategoryId;
+  late int _selectedSubcategoryId;
   final ScrollController _tabsScrollController = ScrollController();
   String _searchQuery = '';
   String _sortBy = 'recommended'; // 'recommended', 'price_asc', 'price_desc', 'days'
@@ -33,7 +35,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
   void initState() {
     super.initState();
     _currentCategory = widget.category;
-    _selectedSubcategoryId = widget.initialSubcategoryId;
+    _selectedSubcategoryId = widget.initialSubcategoryId ?? _allSubcategoryId;
   }
 
   @override
@@ -76,9 +78,10 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
                 if (newCat.id != _currentCategory.id) {
                   setState(() {
                     _currentCategory = newCat;
-                    _selectedSubcategoryId = null;
+                    _selectedSubcategoryId = _allSubcategoryId;
                     _searchQuery = '';
                   });
+                  _scrollToTab(0);
                 }
               },
               child: Row(
@@ -176,36 +179,22 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
           ),
         ),
         data: (subcategories) {
-          if (subcategories.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.explore_off_outlined, size: 64, color: Colors.grey.shade400),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'No destinations found for this category.',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Try choosing another category from the top bar.',
-                    style: TextStyle(color: Colors.grey.shade600),
-                  ),
-                ],
-              ),
-            );
+          final allTab = SubcategoryModel(
+            id: _allSubcategoryId,
+            name: 'All',
+            categoryId: _currentCategory.id,
+            detail: 'All tours in ${_currentCategory.name}',
+          );
+          final tabItems = <SubcategoryModel>[allTab, ...subcategories];
+
+          // Ensure an active tab is selected (defaulting to "All")
+          if (!tabItems.any((s) => s.id == _selectedSubcategoryId)) {
+            _selectedSubcategoryId = _allSubcategoryId;
           }
 
-          // Ensure an active subcategory is selected
-          if (_selectedSubcategoryId == null ||
-              !subcategories.any((s) => s.id == _selectedSubcategoryId)) {
-            _selectedSubcategoryId = subcategories.first.id;
-          }
-
-          final selectedSub = subcategories.firstWhere(
+          final selectedSub = tabItems.firstWhere(
             (s) => s.id == _selectedSubcategoryId,
-            orElse: () => subcategories.first,
+            orElse: () => allTab,
           );
 
           return Column(
@@ -234,14 +223,15 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
                     controller: _tabsScrollController,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     scrollDirection: Axis.horizontal,
-                    itemCount: subcategories.length,
+                    itemCount: tabItems.length,
                     separatorBuilder: (context, sepIndex) => const SizedBox(width: 8),
                     itemBuilder: (context, index) {
-                      final sub = subcategories[index];
+                      final sub = tabItems[index];
                       final isSelected = sub.id == _selectedSubcategoryId;
 
                       return _buildStableTab(
                         sub: sub,
+                        isAllTab: sub.id == _allSubcategoryId,
                         isSelected: isSelected,
                         onTap: () {
                           if (!isSelected) {
@@ -258,43 +248,18 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
               ),
 
               // ==========================================
-              // 2. SELECTED DESTINATION CONTEXT BANNER
-              // Shows rich context (region/detail)
-              // ==========================================
-              if (selectedSub.detail != null && selectedSub.detail!.isNotEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  color: AppTheme.primary.withAlpha(14),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.location_on, size: 16, color: AppTheme.primary),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          selectedSub.detail!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: AppTheme.primaryDark,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-              // ==========================================
-              // 3. PACKAGES LIST AREA (ISOLATED LOADING)
-              // Only this section updates when switching tabs,
-              // while the top tabs stay completely stable!
+              // 2. CONTEXT BANNER & PACKAGES LIST AREA (ISOLATED LOADING)
+              // Shows live package count + destination context while
+              // the top tabs stay completely stable!
               // ==========================================
               Expanded(
                 child: _buildPackagesSection(
-                  selectedSubcategoryId: _selectedSubcategoryId!,
-                  selectedSubcategoryName: selectedSub.name,
+                  selectedSubcategoryId: _selectedSubcategoryId,
+                  selectedSubcategoryName: selectedSub.id == _allSubcategoryId
+                      ? _currentCategory.name
+                      : selectedSub.name,
+                  selectedSubcategoryDetail: selectedSub.detail,
+                  destinationCount: subcategories.length,
                   isWide: isWide,
                 ),
               ),
@@ -329,6 +294,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
     required SubcategoryModel sub,
     required bool isSelected,
     required VoidCallback onTap,
+    bool isAllTab = false,
   }) {
     return Material(
       color: Colors.transparent,
@@ -367,7 +333,9 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                isSelected ? Icons.place : Icons.place_outlined,
+                isAllTab
+                    ? Icons.apps_rounded
+                    : (isSelected ? Icons.place : Icons.place_outlined),
                 size: 15,
                 color: isSelected ? Colors.white : Colors.grey.shade700,
               ),
@@ -387,12 +355,74 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
     );
   }
 
+  Widget _buildContextBanner({
+    required bool isAllSelected,
+    required String? detail,
+    required int packageCount,
+    required int destinationCount,
+  }) {
+    final pkgWord = packageCount == 1 ? 'tour package' : 'tour packages';
+    final destWord = destinationCount == 1 ? 'destination' : 'destinations';
+
+    String bannerText;
+    if (isAllSelected) {
+      bannerText = destinationCount > 0
+          ? 'All $packageCount $pkgWord in ${_currentCategory.name} ($destinationCount $destWord)'
+          : 'All $packageCount $pkgWord in ${_currentCategory.name}';
+    } else if (detail != null && detail.trim().isNotEmpty) {
+      bannerText = '${detail.trim()} • $packageCount $pkgWord';
+    } else {
+      bannerText = '$packageCount $pkgWord';
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      color: AppTheme.primary.withAlpha(14),
+      child: Row(
+        children: [
+          Icon(
+            isAllSelected ? Icons.explore_outlined : Icons.location_on,
+            size: 16,
+            color: AppTheme.primary,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              bannerText,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: AppTheme.primaryDark,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPackagesSection({
     required int selectedSubcategoryId,
     required String selectedSubcategoryName,
+    required String? selectedSubcategoryDetail,
+    required int destinationCount,
     required bool isWide,
   }) {
-    final packagesAsync = ref.watch(packagesBySubcategoryProvider(selectedSubcategoryId));
+    final isAllSelected = selectedSubcategoryId == _allSubcategoryId;
+    final packagesAsync = isAllSelected
+        ? ref.watch(packagesByCategoryProvider(_currentCategory.id))
+        : ref.watch(packagesBySubcategoryProvider(selectedSubcategoryId));
+
+    void invalidateActivePackages() {
+      if (isAllSelected) {
+        ref.invalidate(packagesByCategoryProvider(_currentCategory.id));
+      } else {
+        ref.invalidate(packagesBySubcategoryProvider(selectedSubcategoryId));
+      }
+    }
 
     return packagesAsync.when(
       loading: () => _buildPackagesSkeleton(selectedSubcategoryName, isWide),
@@ -407,7 +437,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
               Text('Failed to load packages: $err', textAlign: TextAlign.center),
               const SizedBox(height: 16),
               ElevatedButton.icon(
-                onPressed: () => ref.invalidate(packagesBySubcategoryProvider(selectedSubcategoryId)),
+                onPressed: invalidateActivePackages,
                 icon: const Icon(Icons.refresh, size: 18),
                 label: const Text('Try Again'),
               ),
@@ -434,89 +464,110 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
                 return p.name.toLowerCase().contains(q) || p.detail.toLowerCase().contains(q);
               }).toList();
 
+        final banner = _buildContextBanner(
+          isAllSelected: isAllSelected,
+          detail: selectedSubcategoryDetail,
+          packageCount: filteredList.length,
+          destinationCount: destinationCount,
+        );
+
         if (filteredList.isEmpty) {
-          return Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withAlpha(10),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
+          return Column(
+            children: [
+              banner,
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withAlpha(10),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Icon(Icons.luggage_outlined, size: 54, color: Colors.grey.shade400),
+                        ),
+                        const SizedBox(height: 20),
+                        Text(
+                          'No Tours Found for "$selectedSubcategoryName"',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.textPrimary,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'New seasonal packages for this destination are coming soon.\nCheck out another tab above!',
+                          style: TextStyle(color: Colors.grey.shade600, fontSize: 13, height: 1.4),
+                          textAlign: TextAlign.center,
                         ),
                       ],
                     ),
-                    child: Icon(Icons.luggage_outlined, size: 54, color: Colors.grey.shade400),
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'No Tours Found for "$selectedSubcategoryName"',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'New seasonal packages for this destination are coming soon.\nCheck out another tab above!',
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13, height: 1.4),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           );
         }
 
-        return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(packagesBySubcategoryProvider(selectedSubcategoryId));
-          },
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1200),
-              child: isWide
-                  ? GridView.builder(
-                      padding: const EdgeInsets.all(20),
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 420,
-                        mainAxisSpacing: 18,
-                        crossAxisSpacing: 18,
-                        mainAxisExtent: 340,
-                      ),
-                      itemCount: filteredList.length,
-                      itemBuilder: (context, index) {
-                        final pkg = filteredList[index];
-                        return PackageCard(
-                          package: pkg,
-                          margin: EdgeInsets.zero,
-                          onTap: () => _navigateToDetail(pkg),
-                        );
-                      },
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: filteredList.length,
-                      itemBuilder: (context, index) {
-                        final pkg = filteredList[index];
-                        return PackageCard(
-                          package: pkg,
-                          onTap: () => _navigateToDetail(pkg),
-                        );
-                      },
-                    ),
+        return Column(
+          children: [
+            banner,
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () async {
+                  invalidateActivePackages();
+                },
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1200),
+                    child: isWide
+                        ? GridView.builder(
+                            padding: const EdgeInsets.all(20),
+                            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 420,
+                              mainAxisSpacing: 18,
+                              crossAxisSpacing: 18,
+                              mainAxisExtent: 340,
+                            ),
+                            itemCount: filteredList.length,
+                            itemBuilder: (context, index) {
+                              final pkg = filteredList[index];
+                              return PackageCard(
+                                package: pkg,
+                                margin: EdgeInsets.zero,
+                                onTap: () => _navigateToDetail(pkg),
+                              );
+                            },
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: filteredList.length,
+                            itemBuilder: (context, index) {
+                              final pkg = filteredList[index];
+                              return PackageCard(
+                                package: pkg,
+                                onTap: () => _navigateToDetail(pkg),
+                              );
+                            },
+                          ),
+                  ),
+                ),
+              ),
             ),
-          ),
+          ],
         );
       },
     );

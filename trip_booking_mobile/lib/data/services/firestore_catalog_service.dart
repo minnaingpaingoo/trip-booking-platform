@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../models/advertisement_model.dart';
 import '../models/car_price_model.dart';
 import '../models/category_model.dart';
+import '../models/home_config_model.dart';
 import '../models/package_model.dart';
 import '../models/subcategory_model.dart';
 import '../models/trip_date_model.dart';
@@ -25,6 +26,8 @@ class FirestoreCatalogService {
   static const String carPricesCollection = 'car_prices';
   static const String tripDatesCollection = 'trip_dates';
   static const String advertisementsCollection = 'advertisements';
+  static const String appSettingsCollection = 'app_settings';
+  static const String homeConfigDocId = 'home_screen';
 
   static bool get isAvailable => Firebase.apps.isNotEmpty;
 
@@ -195,6 +198,23 @@ class FirestoreCatalogService {
   Stream<List<PackageModel>> watchPackagesBySubcategory(int subcategoryId) {
     return watchAllPackages().map(
       (all) => all.where((p) => p.subcategoryId == subcategoryId).toList(),
+    );
+  }
+
+  /// Fetch all packages belonging to [categoryId] across all subcategories.
+  ///
+  /// Returns `null` if the `packages` collection has not been seeded yet.
+  Future<List<PackageModel>?> getPackagesByCategory(int categoryId) async {
+    if (!isAvailable) return null;
+    final all = await getAllPackages();
+    if (all.isEmpty) return null;
+    return all.where((p) => p.categoryId == categoryId).toList();
+  }
+
+  /// Real-time stream of all packages belonging to [categoryId].
+  Stream<List<PackageModel>> watchPackagesByCategory(int categoryId) {
+    return watchAllPackages().map(
+      (all) => all.where((p) => p.categoryId == categoryId).toList(),
     );
   }
 
@@ -377,6 +397,50 @@ class FirestoreCatalogService {
     if (!isAvailable) return;
     await _db.collection(advertisementsCollection).doc(id.toString()).delete();
     debugPrint('[FirestoreCatalogService] Deleted advertisement #$id');
+  }
+
+  // =========================================================================
+  // Home Screen Configuration (Section Visibility & Hero Slides)
+  // =========================================================================
+
+  Future<HomeConfigModel> getHomeConfig() async {
+    if (!isAvailable) return HomeConfigModel.defaults();
+    final doc = await _db
+        .collection(appSettingsCollection)
+        .doc(homeConfigDocId)
+        .get();
+    if (!doc.exists || doc.data() == null) {
+      return HomeConfigModel.defaults();
+    }
+    return HomeConfigModel.fromJson(doc.data());
+  }
+
+  Stream<HomeConfigModel> watchHomeConfig() {
+    return _db
+        .collection(appSettingsCollection)
+        .doc(homeConfigDocId)
+        .snapshots()
+        .map((snap) {
+      if (!snap.exists || snap.data() == null) {
+        return HomeConfigModel.defaults();
+      }
+      return HomeConfigModel.fromJson(snap.data());
+    });
+  }
+
+  Future<void> saveHomeConfig(HomeConfigModel config) async {
+    if (!isAvailable) return;
+    await _db
+        .collection(appSettingsCollection)
+        .doc(homeConfigDocId)
+        .set(
+          {
+            ...config.toJson(),
+            'updated_at': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+    debugPrint('[FirestoreCatalogService] Saved home_screen config');
   }
 
   // =========================================================================

@@ -132,30 +132,36 @@ class _BookingHistoryCard extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header: Booking ID & Status Badge
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '#BK${booking.id}',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: booking.statusColor.withAlpha(25),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: booking.statusColor.withAlpha(80)),
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    '#BK${booking.id}',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                   ),
-                  child: Text(
-                    booking.statusText,
-                    style: TextStyle(
-                      color: booking.statusColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: booking.statusColor.withAlpha(25),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: booking.statusColor.withAlpha(80)),
+                    ),
+                    child: Text(
+                      booking.statusText,
+                      style: TextStyle(
+                        color: booking.statusColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 8),
 
@@ -171,9 +177,12 @@ class _BookingHistoryCard extends ConsumerWidget {
               children: [
                 const Icon(Icons.date_range, size: 16, color: Colors.grey),
                 const SizedBox(width: 6),
-                Text(
-                  '${Formatters.formatDateString(booking.departureDate)} - ${Formatters.formatDateString(booking.arrivalDate)}',
-                  style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                Expanded(
+                  child: Text(
+                    '${Formatters.formatDateString(booking.departureDate)} - ${Formatters.formatDateString(booking.arrivalDate)}',
+                    style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
@@ -186,6 +195,45 @@ class _BookingHistoryCard extends ConsumerWidget {
                   '${booking.quantity} Tourist(s)',
                   style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
                 ),
+                if (booking.paymentMethod != null &&
+                    booking.paymentMethod!.isNotEmpty) ...[
+                  const SizedBox(width: 12),
+                  const Icon(
+                    Icons.payment_outlined,
+                    size: 15,
+                    color: Colors.grey,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      booking.paymentMethod!,
+                      style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+                if (booking.hasPaymentSlip) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.green.shade200),
+                    ),
+                    child: const Text(
+                      'Slip Attached',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF028A66),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
 
@@ -195,20 +243,27 @@ class _BookingHistoryCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Total Paid', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                    Text(
-                      Formatters.formatCurrency(booking.totalPrice),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: AppTheme.primary,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Total Amount', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          Formatters.formatCurrency(booking.totalPrice),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: AppTheme.primary,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Row(
                   children: [
                     // View Voucher Button

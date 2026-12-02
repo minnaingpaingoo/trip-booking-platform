@@ -1,4 +1,4 @@
-import '../services/firebase_storage_service.dart';
+import '../services/cloudinary_storage_service.dart';
 
 class PackageModel {
   final int id;
@@ -56,9 +56,9 @@ class PackageModel {
   String? get picture3Url => _resolveUrl(picture3);
 
   static String? _resolveUrl(String? pic) {
-    return FirebaseStorageService.resolveImageUrl(
+    return CloudinaryStorageService.resolveImageUrl(
       pic,
-      folder: FirebaseStorageService.packagesFolder,
+      folder: CloudinaryStorageService.packagesFolder,
     );
   }
 

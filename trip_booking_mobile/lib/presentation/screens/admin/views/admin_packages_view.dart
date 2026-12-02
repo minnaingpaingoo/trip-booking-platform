@@ -921,7 +921,7 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          'Uploaded to Firebase Storage (packages folder)',
+                                          'Uploaded to Cloudinary (packages preset)',
                                           style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
                                         ),
                                       ],

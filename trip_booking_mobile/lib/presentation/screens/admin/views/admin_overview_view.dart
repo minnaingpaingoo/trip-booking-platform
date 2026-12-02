@@ -136,7 +136,7 @@ class AdminOverviewView extends ConsumerWidget {
                     style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   Text(
-                    'Live Cloud Firestore & Firebase Storage connected',
+                    'Live Cloud Firestore & Cloudinary connected',
                     style: TextStyle(color: Colors.white70, fontSize: 12),
                   ),
                 ],

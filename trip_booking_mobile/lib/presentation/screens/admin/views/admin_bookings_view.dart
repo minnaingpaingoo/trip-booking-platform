@@ -254,6 +254,45 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
               ),
             ],
           ),
+          if (b.paymentMethod != null && b.paymentMethod!.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Icon(Icons.payment, size: 14, color: AppTheme.primary),
+                const SizedBox(width: 6),
+                Text(
+                  'Payment: ${b.paymentMethod!}',
+                  style: TextStyle(
+                    color: Colors.grey.shade800,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (b.hasPaymentSlip) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.green.shade200),
+                    ),
+                    child: const Text(
+                      'Slip Uploaded',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF028A66),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
         ],
       );
 
@@ -349,11 +388,11 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        if (b.resolvedSignatureUrl != null && b.resolvedSignatureUrl!.isNotEmpty)
+                        if (b.hasPaymentSlip)
                           OutlinedButton.icon(
-                            onPressed: () => _showSignatureDialog(b),
-                            icon: const Icon(Icons.draw, size: 16, color: Colors.blue),
-                            label: const Text('Signature', style: TextStyle(fontSize: 12)),
+                            onPressed: () => _showPaymentSlipDialog(b),
+                            icon: const Icon(Icons.receipt_outlined, size: 16, color: Colors.blue),
+                            label: const Text('Payment Slip', style: TextStyle(fontSize: 12)),
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                             ),
@@ -362,7 +401,12 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
                           onPressed: () {
                             Navigator.push(
                               context,
-                              MaterialPageRoute(builder: (_) => VoucherScreen(booking: b)),
+                              MaterialPageRoute(
+                                builder: (_) => VoucherScreen(
+                                  booking: b,
+                                  isAdminView: true,
+                                ),
+                              ),
                             );
                           },
                           icon: const Icon(Icons.receipt_long, size: 16),
@@ -371,7 +415,7 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           ),
                         ),
-                        if (b.status != 1)
+                        if (b.isPending)
                           ElevatedButton.icon(
                             onPressed: () async {
                               await ref.read(adminBookingsProvider.notifier).confirmBooking(b.id);
@@ -417,46 +461,91 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
     });
   }
 
-  void _showSignatureDialog(BookingModel b) {
+  void _showPaymentSlipDialog(BookingModel b) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(
           children: [
-            const Icon(Icons.draw, color: AppTheme.primary),
+            const Icon(Icons.receipt_outlined, color: AppTheme.primary),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Digital Signature - #${b.id}',
+                'Payment Slip - #${b.id}',
                 overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Tourist: ${b.name}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
-            Container(
-              height: 160,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey.shade300),
-                borderRadius: BorderRadius.circular(10),
-                color: Colors.grey.shade50,
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Tourist: ${b.name}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-              child: Image.network(
-                b.resolvedSignatureUrl!,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) => const Center(child: Text('Signature could not be loaded')),
+              const SizedBox(height: 4),
+              Text(
+                'Amount: ${Formatters.formatCurrency(b.totalPrice)}'
+                '${b.paymentMethod != null && b.paymentMethod!.isNotEmpty ? ' • ${b.paymentMethod}' : ''}',
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Container(
+                height: 300,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(10),
+                  color: Colors.grey.shade50,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: InteractiveViewer(
+                    minScale: 0.8,
+                    maxScale: 4.0,
+                    child: Image.network(
+                      b.resolvedPaymentSlipUrl!,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const Center(
+                        child: Text('Payment slip could not be loaded'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          if (b.isPending)
+            ElevatedButton.icon(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await ref
+                    .read(adminBookingsProvider.notifier)
+                    .confirmBooking(b.id);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Booking #${b.id} confirmed!')),
+                  );
+                }
+              },
+              icon: const Icon(Icons.check, size: 16),
+              label: const Text('Confirm Booking'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF06D6A0),
+                foregroundColor: Colors.white,
+              ),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );

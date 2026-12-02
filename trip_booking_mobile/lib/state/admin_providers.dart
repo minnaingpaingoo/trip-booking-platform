@@ -35,6 +35,14 @@ class AdminBookingsNotifier
   }
 
   Future<bool> confirmBooking(int id) async {
+    final existing = state.asData?.value.cast<BookingModel?>().firstWhere(
+          (b) => b?.id == id,
+          orElse: () => null,
+        );
+    // Never allow confirming bookings already cancelled by admin or user
+    if (existing != null && existing.isCancelled) {
+      return false;
+    }
     final repo = _ref.read(bookingRepositoryProvider);
     final ok = await repo.updateBookingStatusAdmin(id, 1);
     if (ok) await loadBookings();

@@ -8,10 +8,23 @@ import '../../../data/models/booking_model.dart';
 import '../../../state/providers.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/formatters.dart';
-import 'signature_screen.dart';
+import 'booking_review_screen.dart';
 import '../auth/login_screen.dart';
 
 class BookingScreen extends ConsumerStatefulWidget {
+  static const int maxTourists = 5;
+  static const int familyTourMinLeadDays = 3;
+  static const int proboxMaxTourists = 4;
+  static const int hiaceMaxTourists = 8;
+  static const int coachMaxTourists = 25;
+
+  /// Earliest selectable departure date for Family Tours (Today + 3 days).
+  static DateTime earliestFamilyDepartureDate([DateTime? now]) {
+    final base = now ?? DateTime.now();
+    final today = DateTime(base.year, base.month, base.day);
+    return today.add(const Duration(days: familyTourMinLeadDays));
+  }
+
   final PackageModel package;
 
   const BookingScreen({super.key, required this.package});
@@ -30,13 +43,30 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
   DateTime? _selectedDepartureDate;
   int _touristCount = 1;
+  int _selectedVehicleIndex = 0;
   int _selectedCarPrice = 0;
-  String _selectedCarName = 'Probox (Up to 4 Tourists)';
+  String _selectedCarName = 'Probox / Sedan';
 
   CarPriceModel? _carPrices;
   List<TripDateModel> _scheduledDates = [];
   bool _isLoadingOptions = true;
   bool _isSubmitting = false;
+
+  int get _effectiveMaxTourists {
+    if (!widget.package.isFamilyTour || _carPrices == null) {
+      return BookingScreen.maxTourists;
+    }
+    switch (_selectedVehicleIndex) {
+      case 0:
+        return BookingScreen.proboxMaxTourists;
+      case 1:
+        return BookingScreen.hiaceMaxTourists;
+      case 2:
+        return BookingScreen.coachMaxTourists;
+      default:
+        return BookingScreen.proboxMaxTourists;
+    }
+  }
 
   @override
   void initState() {
@@ -57,14 +87,21 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     if (widget.package.isFamilyTour) {
       _carPrices = await pkgRepo.getCarPrice(widget.package.id);
       if (_carPrices != null) {
+        _selectedVehicleIndex = 0;
         _selectedCarPrice = _carPrices!.car1Price;
+        _selectedCarName = 'Probox / Sedan';
+        if (_touristCount > _effectiveMaxTourists) {
+          _touristCount = _effectiveMaxTourists;
+        }
       }
-      // Family tours default to tomorrow
-      _selectedDepartureDate = DateTime.now().add(const Duration(days: 1));
+      // Family tours require at least 3 days advance notice (Today + 3 days)
+      _selectedDepartureDate = BookingScreen.earliestFamilyDepartureDate();
     } else {
       _scheduledDates = await pkgRepo.getTripDates(widget.package.id);
       if (_scheduledDates.isNotEmpty) {
-        _selectedDepartureDate = DateTime.tryParse(_scheduledDates.first.departureDate);
+        _selectedDepartureDate = DateTime.tryParse(
+          _scheduledDates.first.departureDate,
+        );
       }
     }
 
@@ -92,16 +129,48 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
   DateTime? get _calculatedArrivalDate {
     if (_selectedDepartureDate == null) return null;
-    return _selectedDepartureDate!.add(Duration(days: widget.package.noOfDays - 1));
+    return _selectedDepartureDate!.add(
+      Duration(days: widget.package.noOfDays - 1),
+    );
   }
 
   Future<void> _submitBooking() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_touristCount < 1 || _touristCount > _effectiveMaxTourists) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.package.isFamilyTour && _carPrices != null
+                ? 'Number of tourists must be between 1 and $_effectiveMaxTourists for $_selectedCarName.'
+                : 'Number of tourists must be between 1 and $_effectiveMaxTourists.',
+          ),
+        ),
+      );
+      return;
+    }
     if (_selectedDepartureDate == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please select a departure date.')),
       );
       return;
+    }
+    if (widget.package.isFamilyTour) {
+      final minDate = BookingScreen.earliestFamilyDepartureDate();
+      final chosenDate = DateTime(
+        _selectedDepartureDate!.year,
+        _selectedDepartureDate!.month,
+        _selectedDepartureDate!.day,
+      );
+      if (chosenDate.isBefore(minDate)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Family tour departure date must be on or after ${Formatters.formatDate(minDate)}.',
+            ),
+          ),
+        );
+        return;
+      }
     }
 
     setState(() => _isSubmitting = true);
@@ -125,7 +194,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       arrivalDate: arrivalStr,
       bookingDate: DateTime.now().toString().substring(0, 19),
       message: _commentController.text.trim(),
-      status: 0, // Unconfirmed draft until customer signs and confirms
+      status: 0, // Pending confirmation until reviewed and submitted
     );
 
     setState(() => _isSubmitting = false);
@@ -133,7 +202,10 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SignatureScreen(booking: bookingDraft),
+        builder: (_) => BookingReviewScreen(
+          booking: bookingDraft,
+          vehicleName: widget.package.isFamilyTour ? _selectedCarName : null,
+        ),
       ),
     );
   }
@@ -144,9 +216,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
     if (!isAuthenticated) {
       return Scaffold(
-        appBar: AppBar(
-          title: const Text('Book Tour Package'),
-        ),
+        appBar: AppBar(title: const Text('Book Tour Package')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -159,7 +229,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                     color: Colors.amber.shade50,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.lock_outline, size: 56, color: Colors.orange),
+                  child: const Icon(
+                    Icons.lock_outline,
+                    size: 56,
+                    color: Colors.orange,
+                  ),
                 ),
                 const SizedBox(height: 20),
                 const Text(
@@ -171,7 +245,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 Text(
                   'Guest visitors cannot create reservations. Please log in or create an account to book "${widget.package.name}".',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600, height: 1.5),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.grey.shade600,
+                    height: 1.5,
+                  ),
                 ),
                 const SizedBox(height: 24),
                 SizedBox(
@@ -198,9 +276,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     final pkg = widget.package;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Book Tour Package'),
-      ),
+      appBar: AppBar(title: const Text('Book Tour Package')),
       body: _isLoadingOptions
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -213,318 +289,525 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    // Package Summary Card
-                    Card(
-                      color: Colors.blue.shade50,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.luggage, size: 36, color: AppTheme.primary),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
+                        // Package Summary Card
+                        Card(
+                          color: Colors.blue.shade50,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.luggage,
+                                  size: 36,
+                                  color: AppTheme.primary,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        pkg.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${pkg.noOfDays} Days • ${Formatters.formatCurrency(pkg.price)} per person',
+                                        style: TextStyle(
+                                          color: Colors.grey.shade700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Section 1: Dates & Vehicle
+                        Text(
+                          '1. Schedule & Transport',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Family Tour: Custom Date Picker (Today + 3 days minimum)
+                        if (pkg.isFamilyTour) ...[
+                          Material(
+                            color: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(color: Colors.grey.shade300),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              leading: const Icon(
+                                Icons.calendar_today,
+                                color: AppTheme.primary,
+                              ),
+                              title: const Text('Select Departure Date'),
+                              subtitle: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    pkg.name,
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                    _selectedDepartureDate != null
+                                        ? Formatters.formatDate(
+                                            _selectedDepartureDate,
+                                          )
+                                        : 'Tap to choose date',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
-                                  const SizedBox(height: 2),
                                   Text(
-                                    '${pkg.noOfDays} Days • ${Formatters.formatCurrency(pkg.price)} per person',
-                                    style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                                    'Earliest available: Today + ${BookingScreen.familyTourMinLeadDays} days',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade600,
+                                    ),
                                   ),
                                 ],
                               ),
+                              trailing: const Icon(
+                                Icons.arrow_forward_ios,
+                                size: 16,
+                              ),
+                              onTap: () async {
+                                final firstDate =
+                                    BookingScreen.earliestFamilyDepartureDate();
+                                final lastDate = firstDate.add(
+                                  const Duration(days: 365),
+                                );
+                                final initialDate =
+                                    (_selectedDepartureDate != null &&
+                                        !_selectedDepartureDate!.isBefore(
+                                          firstDate,
+                                        ))
+                                    ? _selectedDepartureDate!
+                                    : firstDate;
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: initialDate,
+                                  firstDate: firstDate,
+                                  lastDate: lastDate,
+                                );
+                                if (picked != null) {
+                                  setState(
+                                    () => _selectedDepartureDate = picked,
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+
+                          // Vehicle Selection
+                          const Text(
+                            'Choose Vehicle for Family Tour:',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (_carPrices != null) ...[
+                            _buildCarOption(
+                              vehicleIndex: 0,
+                              name: 'Probox / Sedan',
+                              maxCapacity: BookingScreen.proboxMaxTourists,
+                              price: _carPrices!.car1Price,
+                              icon: Icons.directions_car,
+                            ),
+                            const SizedBox(height: 8),
+                            _buildCarOption(
+                              vehicleIndex: 1,
+                              name: 'Toyota HiAce / Combi',
+                              maxCapacity: BookingScreen.hiaceMaxTourists,
+                              price: _carPrices!.car2Price,
+                              icon: Icons.airport_shuttle,
+                            ),
+                            const SizedBox(height: 8),
+                            _buildCarOption(
+                              vehicleIndex: 2,
+                              name: 'Mini Express Coach',
+                              maxCapacity: BookingScreen.coachMaxTourists,
+                              price: _carPrices!.car3Price,
+                              icon: Icons.directions_bus,
                             ),
                           ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Section 1: Dates & Vehicle
-                    Text('1. Schedule & Transport', style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 12),
-
-                    // Family Tour: Custom Date Picker
-                    if (pkg.isFamilyTour) ...[
-                      ListTile(
-                        tileColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(color: Colors.grey.shade300),
-                        ),
-                        leading: const Icon(Icons.calendar_today, color: AppTheme.primary),
-                        title: const Text('Select Departure Date'),
-                        subtitle: Text(
-                          _selectedDepartureDate != null
-                              ? Formatters.formatDate(_selectedDepartureDate)
-                              : 'Tap to choose date',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                        onTap: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: _selectedDepartureDate ?? DateTime.now().add(const Duration(days: 1)),
-                            firstDate: DateTime.now().add(const Duration(days: 1)),
-                            lastDate: DateTime.now().add(const Duration(days: 365)),
-                          );
-                          if (picked != null) {
-                            setState(() => _selectedDepartureDate = picked);
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Vehicle Selection
-                      const Text(
-                        'Choose Vehicle for Family Tour:',
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                      ),
-                      const SizedBox(height: 8),
-                      if (_carPrices != null) ...[
-                        _buildCarOption(
-                          'Probox / Sedan',
-                          'Max: 4 Tourists',
-                          _carPrices!.car1Price,
-                          Icons.directions_car,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildCarOption(
-                          'Toyota HiAce / Combi',
-                          'Max: 8 Tourists',
-                          _carPrices!.car2Price,
-                          Icons.airport_shuttle,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildCarOption(
-                          'Mini Express Coach',
-                          'Max: 25 Tourists',
-                          _carPrices!.car3Price,
-                          Icons.directions_bus,
-                        ),
-                      ],
-                    ] else ...[
-                      // Regular Tour: Dropdown of scheduled fixed dates
-                      DropdownButtonFormField<String>(
-                        initialValue: _selectedDepartureDate != null
-                            ? DateFormat('yyyy-MM-dd').format(_selectedDepartureDate!)
-                            : null,
-                        decoration: const InputDecoration(
-                          labelText: 'Available Departure Date',
-                          prefixIcon: Icon(Icons.event_available, color: AppTheme.primary),
-                        ),
-                        items: _scheduledDates.map((d) {
-                          return DropdownMenuItem<String>(
-                            value: d.departureDate,
-                            child: Text(Formatters.formatDateString(d.departureDate)),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _selectedDepartureDate = DateTime.tryParse(val));
-                          }
-                        },
-                        validator: (val) => val == null ? 'Please select a departure date' : null,
-                      ),
-                    ],
-
-                    const SizedBox(height: 12),
-                    if (_calculatedArrivalDate != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: Colors.green.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.green.shade200),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.info_outline, size: 18, color: Color(0xFF028A66)),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Return Date: ${Formatters.formatDate(_calculatedArrivalDate)}',
-                              style: const TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF028A66)),
+                        ] else ...[
+                          // Regular Tour: Dropdown of scheduled fixed dates
+                          DropdownButtonFormField<String>(
+                            initialValue: _selectedDepartureDate != null
+                                ? DateFormat(
+                                    'yyyy-MM-dd',
+                                  ).format(_selectedDepartureDate!)
+                                : null,
+                            decoration: const InputDecoration(
+                              labelText: 'Available Departure Date',
+                              prefixIcon: Icon(
+                                Icons.event_available,
+                                color: AppTheme.primary,
+                              ),
                             ),
-                          ],
-                        ),
-                      ),
-
-                    const SizedBox(height: 24),
-
-                    // Section 2: Number of Tourists
-                    Text('2. Tourists', style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.grey.shade300),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Number of Tourists:', style: TextStyle(fontWeight: FontWeight.w600)),
-                          Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.remove_circle_outline),
-                                onPressed: _touristCount > 1
-                                    ? () => setState(() => _touristCount--)
-                                    : null,
-                              ),
-                              Text(
-                                '$_touristCount',
-                                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.add_circle_outline, color: AppTheme.primary),
-                                onPressed: () => setState(() => _touristCount++),
-                              ),
-                            ],
+                            items: _scheduledDates.map((d) {
+                              return DropdownMenuItem<String>(
+                                value: d.departureDate,
+                                child: Text(
+                                  Formatters.formatDateString(d.departureDate),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(
+                                  () => _selectedDepartureDate =
+                                      DateTime.tryParse(val),
+                                );
+                              }
+                            },
+                            validator: (val) => val == null
+                                ? 'Please select a departure date'
+                                : null,
                           ),
                         ],
-                      ),
-                    ),
 
-                    const SizedBox(height: 24),
-
-                    // Section 3: Contact Details
-                    Text('3. Tourist Information', style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Full Name',
-                        prefixIcon: Icon(Icons.person),
-                      ),
-                      validator: (val) => val == null || val.isEmpty ? 'Please enter your name' : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _phoneController,
-                      keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone Number',
-                        prefixIcon: Icon(Icons.phone),
-                      ),
-                      validator: (val) => val == null || val.isEmpty ? 'Please enter your phone number' : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(
-                        labelText: 'Email Address',
-                        prefixIcon: Icon(Icons.email),
-                      ),
-                      validator: (val) => val == null || val.isEmpty ? 'Please enter your email' : null,
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _commentController,
-                      maxLines: 2,
-                      decoration: const InputDecoration(
-                        labelText: 'Special Requests / Comments (Optional)',
-                        prefixIcon: Icon(Icons.comment),
-                      ),
-                    ),
-
-                    const SizedBox(height: 28),
-
-                    // Price Breakdown
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.grey.shade200),
-                        boxShadow: [
-                          BoxShadow(color: Colors.black.withAlpha(10), blurRadius: 8),
-                        ],
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text('${pkg.price} × $_touristCount Tourist(s)'),
-                              Text(Formatters.formatCurrency(pkg.price * _touristCount)),
-                            ],
-                          ),
-                          if (pkg.isFamilyTour) ...[
-                            const SizedBox(height: 6),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        const SizedBox(height: 12),
+                        if (_calculatedArrivalDate != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.green.shade50,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.green.shade200),
+                            ),
+                            child: Row(
                               children: [
-                                Text('Vehicle: $_selectedCarName'),
-                                Text(Formatters.formatCurrency(_selectedCarPrice)),
-                              ],
-                            ),
-                          ],
-                          const Divider(height: 20),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text('Total Amount', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerRight,
-                                  child: Text(
-                                    Formatters.formatCurrency(_calculatedTotalPrice),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 20,
-                                      color: AppTheme.primary,
-                                    ),
+                                const Icon(
+                                  Icons.info_outline,
+                                  size: 18,
+                                  color: Color(0xFF028A66),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  'Return Date: ${Formatters.formatDate(_calculatedArrivalDate)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF028A66),
                                   ),
                                 ),
+                              ],
+                            ),
+                          ),
+
+                        const SizedBox(height: 24),
+
+                        // Section 2: Number of Tourists
+                        Text(
+                          '2. Tourists',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.grey.shade300),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Number of Tourists:',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      pkg.isFamilyTour && _carPrices != null
+                                          ? '1–$_effectiveMaxTourists persons ($_selectedCarName)'
+                                          : 'Maximum $_effectiveMaxTourists persons per booking',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey.shade600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Row(
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.remove_circle_outline,
+                                    ),
+                                    tooltip: 'Decrease tourists',
+                                    onPressed: _touristCount > 1
+                                        ? () => setState(() => _touristCount--)
+                                        : null,
+                                  ),
+                                  Text(
+                                    '$_touristCount',
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.add_circle_outline,
+                                      color:
+                                          _touristCount < _effectiveMaxTourists
+                                          ? AppTheme.primary
+                                          : Colors.grey.shade400,
+                                    ),
+                                    tooltip:
+                                        _touristCount < _effectiveMaxTourists
+                                        ? 'Increase tourists'
+                                        : 'Maximum $_effectiveMaxTourists tourists allowed',
+                                    onPressed:
+                                        _touristCount < _effectiveMaxTourists
+                                        ? () => setState(() => _touristCount++)
+                                        : null,
+                                  ),
+                                ],
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
 
-                    const SizedBox(height: 24),
+                        const SizedBox(height: 24),
 
-                    // Submit Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton(
-                        onPressed: _isSubmitting ? null : _submitBooking,
-                        child: _isSubmitting
-                            ? const CircularProgressIndicator(color: Colors.white)
-                            : const Text('Proceed to Digital Signature', style: TextStyle(fontSize: 16)),
-                      ),
+                        // Section 3: Contact Details
+                        Text(
+                          '3. Tourist Information',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _nameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Full Name',
+                            prefixIcon: Icon(Icons.person),
+                          ),
+                          validator: (val) => val == null || val.isEmpty
+                              ? 'Please enter your name'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                          decoration: const InputDecoration(
+                            labelText: 'Phone Number',
+                            prefixIcon: Icon(Icons.phone),
+                          ),
+                          validator: (val) => val == null || val.isEmpty
+                              ? 'Please enter your phone number'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _emailController,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: const InputDecoration(
+                            labelText: 'Email Address',
+                            prefixIcon: Icon(Icons.email),
+                          ),
+                          validator: (val) => val == null || val.isEmpty
+                              ? 'Please enter your email'
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _commentController,
+                          maxLines: 2,
+                          decoration: const InputDecoration(
+                            labelText: 'Special Requests / Comments (Optional)',
+                            prefixIcon: Icon(Icons.comment),
+                          ),
+                        ),
+
+                        const SizedBox(height: 28),
+
+                        // Price Breakdown
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.grey.shade200),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withAlpha(10),
+                                blurRadius: 8,
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${Formatters.formatCurrency(pkg.price)} × $_touristCount Tourist(s)',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    Formatters.formatCurrency(
+                                      pkg.price * _touristCount,
+                                    ),
+                                    textAlign: TextAlign.right,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (pkg.isFamilyTour) ...[
+                                const SizedBox(height: 6),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Vehicle: $_selectedCarName',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      Formatters.formatCurrency(
+                                        _selectedCarPrice,
+                                      ),
+                                      textAlign: TextAlign.right,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const Divider(height: 20),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Total Amount',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerRight,
+                                      child: Text(
+                                        Formatters.formatCurrency(
+                                          _calculatedTotalPrice,
+                                        ),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 20,
+                                          color: AppTheme.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 24),
+
+                        // Submit Button
+                        SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: ElevatedButton(
+                            onPressed: _isSubmitting ? null : _submitBooking,
+                            child: _isSubmitting
+                                ? const CircularProgressIndicator(
+                                    color: Colors.white,
+                                  )
+                                : const Text(
+                                    'Review & Payment',
+                                    style: TextStyle(fontSize: 16),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 40),
+                      ],
                     ),
-                    const SizedBox(height: 40),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
     );
   }
 
-  Widget _buildCarOption(String name, String capacity, int price, IconData icon) {
-    final isSelected = _selectedCarPrice == price;
+  Widget _buildCarOption({
+    required int vehicleIndex,
+    required String name,
+    required int maxCapacity,
+    required int price,
+    required IconData icon,
+  }) {
+    final isSelected = _selectedVehicleIndex == vehicleIndex;
 
     return InkWell(
       onTap: () {
+        final wasAdjusted = _touristCount > maxCapacity;
         setState(() {
+          _selectedVehicleIndex = vehicleIndex;
           _selectedCarPrice = price;
           _selectedCarName = name;
+          if (_touristCount > maxCapacity) {
+            _touristCount = maxCapacity;
+          }
         });
+        if (wasAdjusted && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Tourist count adjusted to $maxCapacity (max for $name).',
+              ),
+              duration: const Duration(seconds: 2),
+            ),
+          );
+        }
       },
       borderRadius: BorderRadius.circular(12),
       child: Container(
@@ -545,16 +828,35 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  Text(capacity, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                  Text(
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    '1–$maxCapacity Tourists',
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  ),
                 ],
               ),
             ),
-            Text(
-              Formatters.formatCurrency(price),
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: isSelected ? AppTheme.primary : Colors.grey.shade800,
+            const SizedBox(width: 10),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 130),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  Formatters.formatCurrency(price),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isSelected ? AppTheme.primary : Colors.grey.shade800,
+                  ),
+                ),
               ),
             ),
           ],

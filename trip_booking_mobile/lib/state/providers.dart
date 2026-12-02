@@ -5,6 +5,7 @@ import '../data/repositories/booking_repository.dart';
 import '../data/models/category_model.dart';
 import '../data/models/package_model.dart';
 import '../data/models/advertisement_model.dart';
+import '../data/models/home_config_model.dart';
 import '../data/models/subcategory_model.dart';
 import '../data/models/booking_model.dart';
 
@@ -79,6 +80,7 @@ class AuthNotifier extends StateNotifier<bool> {
 
   Future<void> signOut() async {
     await _repo.signOut();
+    BookingRepository.clearLocalCache();
     state = false;
     _ref.read(userProfileVersionProvider.notifier).state++;
   }
@@ -89,6 +91,15 @@ final authNotifierProvider = StateNotifierProvider<AuthNotifier, bool>((ref) {
 });
 
 final userProfileVersionProvider = StateProvider<int>((ref) => 0);
+
+/// Tracks the currently signed-in user's UID (or `null` when signed out)
+/// so user-scoped providers like `myBookingsProvider` automatically reset
+/// and reload whenever the user logs out or switches accounts.
+final currentAuthUidProvider = Provider<String?>((ref) {
+  ref.watch(authNotifierProvider);
+  ref.watch(userProfileVersionProvider);
+  return ref.watch(authRepositoryProvider).currentUser?.uid;
+});
 
 final userProfileProvider = Provider<Map<String, dynamic>>((ref) {
   ref.watch(authNotifierProvider);
@@ -109,6 +120,10 @@ final advertisementsProvider = StreamProvider<List<AdvertisementModel>>((ref) {
   return ref.watch(packageRepositoryProvider).watchAdvertisements();
 });
 
+final homeConfigProvider = StreamProvider<HomeConfigModel>((ref) {
+  return ref.watch(packageRepositoryProvider).watchHomeConfig();
+});
+
 final subcategoriesProvider =
     StreamProvider.family<List<SubcategoryModel>, int>((ref, categoryId) {
   return ref.watch(packageRepositoryProvider).watchSubcategories(categoryId);
@@ -121,27 +136,49 @@ final packagesBySubcategoryProvider =
       .watchPackagesBySubcategory(subcategoryId);
 });
 
-// Bookings List Notifier
+final packagesByCategoryProvider =
+    StreamProvider.family<List<PackageModel>, int>((ref, categoryId) {
+  return ref
+      .watch(packageRepositoryProvider)
+      .watchPackagesByCategory(categoryId);
+});
+
+// Bookings List Notifier (automatically resets & reloads when active user changes)
 class MyBookingsNotifier extends StateNotifier<AsyncValue<List<BookingModel>>> {
   final BookingRepository _repo;
+  final String? _activeUid;
 
-  MyBookingsNotifier(this._repo) : super(const AsyncValue.loading()) {
-    loadBookings();
+  MyBookingsNotifier(this._repo, {required String? activeUid})
+      : _activeUid = activeUid,
+        super(
+          activeUid == null || activeUid.isEmpty
+              ? const AsyncValue.data([])
+              : const AsyncValue.loading(),
+        ) {
+    if (_activeUid != null && _activeUid.isNotEmpty) {
+      loadBookings();
+    }
   }
 
   Future<void> loadBookings() async {
-    state = const AsyncValue.loading();
+    if (_activeUid == null || _activeUid.isEmpty) {
+      if (mounted) state = const AsyncValue.data([]);
+      return;
+    }
+    if (mounted) state = const AsyncValue.loading();
     try {
       final list = await _repo.getMyBookings();
+      if (!mounted) return;
       state = AsyncValue.data(list);
     } catch (e, st) {
+      if (!mounted) return;
       state = AsyncValue.error(e, st);
     }
   }
 
   Future<bool> cancelBooking(int bookingId) async {
     final success = await _repo.cancelBooking(bookingId);
-    if (success) {
+    if (success && mounted) {
       await loadBookings();
     }
     return success;
@@ -150,5 +187,9 @@ class MyBookingsNotifier extends StateNotifier<AsyncValue<List<BookingModel>>> {
 
 final myBookingsProvider =
     StateNotifierProvider<MyBookingsNotifier, AsyncValue<List<BookingModel>>>((ref) {
-  return MyBookingsNotifier(ref.watch(bookingRepositoryProvider));
+  final activeUid = ref.watch(currentAuthUidProvider);
+  return MyBookingsNotifier(
+    ref.watch(bookingRepositoryProvider),
+    activeUid: activeUid,
+  );
 });

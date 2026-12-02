@@ -590,7 +590,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'Uploaded directly to Firebase Storage (packages folder)',
+                                'Uploaded directly to Cloudinary (packages preset)',
                                 style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                               ),
                             ],
@@ -695,7 +695,7 @@ class _AdminCategoriesViewState extends ConsumerState<AdminCategoriesView> with 
                             if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('Destination created and image saved to Firebase Storage!'),
+                                  content: Text('Destination created and image saved to Cloudinary!'),
                                   backgroundColor: Colors.green,
                                 ),
                               );

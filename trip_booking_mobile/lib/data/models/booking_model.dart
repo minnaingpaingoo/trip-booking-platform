@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../services/firebase_storage_service.dart';
+import '../services/cloudinary_storage_service.dart';
 
 class BookingModel {
   final int id;
@@ -19,7 +19,9 @@ class BookingModel {
   final String? message;
   final int status; // 0: Pending, 1: Confirmed, 2: Cancelled
   final String? cancelBy;
-  final String? signatureUrl;
+  final String? paymentMethod;
+  final String? paymentSlipUrl;
+  final bool termsAccepted;
 
   BookingModel({
     required this.id,
@@ -39,17 +41,22 @@ class BookingModel {
     this.message,
     this.status = 0,
     this.cancelBy,
-    this.signatureUrl,
+    this.paymentMethod,
+    this.paymentSlipUrl,
+    this.termsAccepted = false,
   });
 
   bool get isPending => status == 0;
   bool get isConfirmed => status == 1;
   bool get isCancelled => status == 2;
 
-  String? get resolvedSignatureUrl => FirebaseStorageService.resolveImageUrl(
-        signatureUrl,
-        folder: FirebaseStorageService.signaturesFolder,
+  String? get resolvedPaymentSlipUrl => CloudinaryStorageService.resolveImageUrl(
+        paymentSlipUrl,
+        folder: CloudinaryStorageService.paymentSlipsFolder,
       );
+
+  bool get hasPaymentSlip =>
+      resolvedPaymentSlipUrl != null && resolvedPaymentSlipUrl!.isNotEmpty;
 
   String get statusText {
     if (status == 0) return 'Pending Confirmation';
@@ -87,7 +94,9 @@ class BookingModel {
     int? status,
     String? cancelBy,
     bool clearCancelBy = false,
-    String? signatureUrl,
+    String? paymentMethod,
+    String? paymentSlipUrl,
+    bool? termsAccepted,
   }) {
     return BookingModel(
       id: id ?? this.id,
@@ -107,7 +116,9 @@ class BookingModel {
       message: message ?? this.message,
       status: status ?? this.status,
       cancelBy: clearCancelBy ? null : (cancelBy ?? this.cancelBy),
-      signatureUrl: signatureUrl ?? this.signatureUrl,
+      paymentMethod: paymentMethod ?? this.paymentMethod,
+      paymentSlipUrl: paymentSlipUrl ?? this.paymentSlipUrl,
+      termsAccepted: termsAccepted ?? this.termsAccepted,
     );
   }
 
@@ -118,9 +129,24 @@ class BookingModel {
     return fallback;
   }
 
+  static bool _parseBool(dynamic value, {bool fallback = false}) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    if (value is String) {
+      final normalized = value.trim().toLowerCase();
+      if (normalized == 'true' || normalized == '1' || normalized == 'yes') {
+        return true;
+      }
+      if (normalized == 'false' || normalized == '0' || normalized == 'no') {
+        return false;
+      }
+    }
+    return fallback;
+  }
+
   static String? _parseNullableString(dynamic value) {
     if (value == null) return null;
-    final str = value.toString();
+    final str = value.toString().trim();
     return str.isEmpty ? null : str;
   }
 
@@ -152,8 +178,15 @@ class BookingModel {
       message: _parseNullableString(json['message']),
       status: _parseInt(json['status']),
       cancelBy: _parseNullableString(json['cancel_by'] ?? json['cancelBy']),
-      signatureUrl:
-          _parseNullableString(json['signature_url'] ?? json['signatureUrl']),
+      paymentMethod:
+          _parseNullableString(json['payment_method'] ?? json['paymentMethod']),
+      paymentSlipUrl: _parseNullableString(
+        json['payment_slip_url'] ?? json['paymentSlipUrl'],
+      ),
+      termsAccepted: _parseBool(
+        json['terms_accepted'] ?? json['termsAccepted'],
+        fallback: false,
+      ),
     );
   }
 
@@ -176,7 +209,9 @@ class BookingModel {
       'message': message,
       'status': status,
       'cancel_by': cancelBy,
-      'signature_url': signatureUrl,
+      'payment_method': paymentMethod,
+      'payment_slip_url': paymentSlipUrl,
+      'terms_accepted': termsAccepted,
     };
   }
 }

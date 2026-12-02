@@ -5,11 +5,12 @@ import '../models/package_model.dart';
 import '../models/car_price_model.dart';
 import '../models/trip_date_model.dart';
 import '../models/advertisement_model.dart';
-import '../services/firebase_storage_service.dart';
+import '../models/home_config_model.dart';
+import '../services/cloudinary_storage_service.dart';
 import '../services/firestore_catalog_service.dart';
 
 class PackageRepository {
-  final FirebaseStorageService _storageService = FirebaseStorageService();
+  final CloudinaryStorageService _storageService = CloudinaryStorageService();
   final FirestoreCatalogService _firestoreService = FirestoreCatalogService();
 
   /// 1. Fetch Categories strictly from Cloud Firestore (offline local fallback only)
@@ -153,6 +154,53 @@ class PackageRepository {
 
     yield _fallbackPackages
         .where((p) => p.subcategoryId == subcategoryId)
+        .toList();
+  }
+
+  /// 3c. Fetch all packages in a category strictly from Cloud Firestore (offline local fallback only)
+  Future<List<PackageModel>> getPackagesByCategory(int categoryId) async {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        final list = await _firestoreService.getPackagesByCategory(categoryId);
+        if (list != null) {
+          debugPrint('[PackageRepository] Fetched ${list.length} packages for category $categoryId from Firestore');
+          return list;
+        }
+      } catch (e) {
+        debugPrint('[PackageRepository] getPackagesByCategory Firestore error: $e');
+      }
+    }
+
+    return _fallbackPackages
+        .where((p) => p.categoryId == categoryId)
+        .toList();
+  }
+
+  /// 3d. Stream all packages in a category live from Cloud Firestore
+  Stream<List<PackageModel>> watchPackagesByCategory(int categoryId) async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        await for (final allPackages in _firestoreService.watchAllPackages()) {
+          if (allPackages.isEmpty) {
+            yield _fallbackPackages
+                .where((p) => p.categoryId == categoryId)
+                .toList();
+            continue;
+          }
+          final filtered = allPackages
+              .where((p) => p.categoryId == categoryId)
+              .toList();
+          debugPrint('[PackageRepository] Streamed ${filtered.length} packages for category $categoryId from Firestore');
+          yield filtered;
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchPackagesByCategory Firestore error: $e');
+      }
+    }
+
+    yield _fallbackPackages
+        .where((p) => p.categoryId == categoryId)
         .toList();
   }
 
@@ -680,16 +728,21 @@ class PackageRepository {
   Future<bool> createAdvertisement(
     String title,
     String companyName,
-    String picture,
-  ) async {
+    String picture, {
+    String? linkUrl,
+  }) async {
     final nextId = await _firestoreService.nextId(
       FirestoreCatalogService.advertisementsCollection,
     );
+    final normalizedLink = linkUrl?.trim();
     final created = AdvertisementModel(
       id: nextId,
       title: title,
       companyName: companyName,
       picture: picture,
+      linkUrl: (normalizedLink != null && normalizedLink.isNotEmpty)
+          ? normalizedLink
+          : null,
     );
 
     if (FirestoreCatalogService.isAvailable) {
@@ -701,6 +754,27 @@ class PackageRepository {
     return true;
   }
 
+  /// Advertisement: Update in Cloud Firestore
+  Future<bool> updateAdvertisement(AdvertisementModel ad) async {
+    final normalizedLink = ad.linkUrl?.trim();
+    final updated = ad.copyWith(
+      linkUrl: (normalizedLink != null && normalizedLink.isNotEmpty)
+          ? normalizedLink
+          : null,
+      clearLinkUrl: normalizedLink == null || normalizedLink.isEmpty,
+    );
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertAdvertisement(updated);
+    }
+
+    final index = _fallbackAds.indexWhere((a) => a.id == updated.id);
+    if (index != -1) {
+      _fallbackAds[index] = updated;
+    }
+    return index != -1 || FirestoreCatalogService.isAvailable;
+  }
+
   /// Advertisement: Delete from Cloud Firestore
   Future<bool> deleteAdvertisement(int id) async {
     if (FirestoreCatalogService.isAvailable) {
@@ -710,15 +784,56 @@ class PackageRepository {
     return true;
   }
 
-  /// Upload image binary to Firebase Storage folder ('packages', 'advertisements', etc.)
-  /// Returns the public download URL of the uploaded image
+  // ==========================================
+  // Home Screen Configuration (Manage Home Screen)
+  // ==========================================
+  static HomeConfigModel _fallbackHomeConfig = HomeConfigModel.defaults();
+
+  Future<HomeConfigModel> getHomeConfig() async {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        final config = await _firestoreService.getHomeConfig();
+        _fallbackHomeConfig = config;
+        return config;
+      } catch (e) {
+        debugPrint('[PackageRepository] getHomeConfig Firestore error: $e');
+      }
+    }
+    return _fallbackHomeConfig;
+  }
+
+  Stream<HomeConfigModel> watchHomeConfig() async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        await for (final config in _firestoreService.watchHomeConfig()) {
+          _fallbackHomeConfig = config;
+          yield config;
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchHomeConfig Firestore error: $e');
+      }
+    }
+    yield _fallbackHomeConfig;
+  }
+
+  Future<bool> saveHomeConfig(HomeConfigModel config) async {
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.saveHomeConfig(config);
+    }
+    _fallbackHomeConfig = config;
+    return true;
+  }
+
+  /// Upload image binary to Cloudinary folder ('packages', 'advertisements', etc.)
+  /// Returns the public HTTPS download URL of the uploaded image
   Future<String> uploadImage({
     required Uint8List bytes,
     required String originalName,
-    String bucket = FirebaseStorageService.packagesFolder,
+    String bucket = CloudinaryStorageService.packagesFolder,
     String prefix = 'dest',
   }) async {
-    if (FirebaseStorageService.isAvailable) {
+    if (CloudinaryStorageService.isAvailable) {
       try {
         final downloadUrl = await _storageService.uploadImage(
           bytes: bytes,
@@ -727,7 +842,7 @@ class PackageRepository {
           prefix: prefix,
         );
         debugPrint(
-          '[PackageRepository] Image uploaded to Firebase Storage ($bucket): $downloadUrl',
+          '[PackageRepository] Image uploaded to Cloudinary ($bucket): $downloadUrl',
         );
         return downloadUrl;
       } catch (e) {
@@ -738,11 +853,10 @@ class PackageRepository {
     return originalName;
   }
 
-  /// Delete an image from Firebase Storage folder ('packages', 'advertisements', etc.)
-  /// Accepts either a full Firebase Storage download URL or a file path/name
+  /// Delete an image reference (client unsigned preset safely skips remote delete)
   Future<bool> deleteImage({
     required String? imageUrlOrPath,
-    String bucket = FirebaseStorageService.packagesFolder,
+    String bucket = CloudinaryStorageService.packagesFolder,
   }) async {
     return _storageService.deleteFile(
       imageUrlOrPath: imageUrlOrPath,

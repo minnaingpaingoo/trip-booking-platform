@@ -13,6 +13,7 @@ import 'views/admin_popular_packages_view.dart';
 import 'views/admin_categories_view.dart';
 import 'views/admin_vehicles_view.dart';
 import 'views/admin_ads_view.dart';
+import 'views/admin_home_screen_view.dart';
 import 'admin_login_screen.dart';
 import '../main_nav_screen.dart';
 
@@ -68,6 +69,11 @@ class AdminDashboardScreen extends ConsumerWidget {
         icon: Icons.campaign_outlined,
         activeIcon: Icons.campaign,
       ),
+      _AdminNavItem(
+        title: 'Manage Home Screen',
+        icon: Icons.home_outlined,
+        activeIcon: Icons.home,
+      ),
     ];
 
     final views = const [
@@ -79,6 +85,7 @@ class AdminDashboardScreen extends ConsumerWidget {
       AdminVehiclesView(),
       AdminDatesView(),
       AdminAdsView(),
+      AdminHomeScreenView(),
     ];
 
 

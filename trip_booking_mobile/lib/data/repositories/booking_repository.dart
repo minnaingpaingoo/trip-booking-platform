@@ -3,12 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../models/booking_model.dart';
-import '../services/firebase_storage_service.dart';
+import '../services/cloudinary_storage_service.dart';
 
 class BookingRepository {
   static const String bookingsCollection = 'bookings';
 
-  final FirebaseStorageService _storageService = FirebaseStorageService();
+  final CloudinaryStorageService _storageService = CloudinaryStorageService();
 
   bool get _isFirestoreAvailable => Firebase.apps.isNotEmpty;
 
@@ -18,24 +18,13 @@ class BookingRepository {
       _isFirestoreAvailable ? fb_auth.FirebaseAuth.instance.currentUser : null;
 
   // Local state cache for bookings (supports demo & offline mode)
-  static final List<BookingModel> _localBookings = [
-    BookingModel(
-      id: 41,
-      name: 'Demo Traveler',
-      email: 'traveler@example.com',
-      phone: '09123456789',
-      packageId: 14,
-      packageName: 'Bagan & Mount Popa Explorer',
-      price: 300000,
-      quantity: 2,
-      carPrice: 600000,
-      totalPrice: 1200000,
-      departureDate: '2024-11-20',
-      arrivalDate: '2024-11-23',
-      bookingDate: '2024-10-10 14:15:00',
-      status: 1, // Confirmed
-    ),
-  ];
+  static final List<BookingModel> _localBookings = [];
+
+  /// Clears in-memory booking cache when a user signs out so another user
+  /// signing in never sees stale records.
+  static void clearLocalCache() {
+    _localBookings.clear();
+  }
 
   Future<int> _nextBookingId() async {
     var maxId = 0;
@@ -63,25 +52,9 @@ class BookingRepository {
     return maxId > 0 ? maxId + 1 : DateTime.now().millisecondsSinceEpoch % 100000;
   }
 
-  /// Create a new booking in Cloud Firestore (Only confirmed bookings with status == 1 are persisted)
+  /// Persist a submitted booking to Cloud Firestore.
   Future<BookingModel> createBooking(BookingModel booking) async {
     final nowString = DateTime.now().toString().substring(0, 19);
-
-    // If the booking is not confirmed, DO NOT store to the database!
-    if (booking.status != 1) {
-      debugPrint(
-        '[BookingRepository] Booking is not confirmed (status: ${booking.status}). Skipping DB insertion.',
-      );
-      final draftId = booking.id != 0
-          ? booking.id
-          : DateTime.now().millisecondsSinceEpoch % 100000;
-      return booking.copyWith(
-        id: draftId,
-        bookingDate:
-            booking.bookingDate.isNotEmpty ? booking.bookingDate : nowString,
-      );
-    }
-
     final authUser = _currentUser;
     final newId = booking.id > 0 ? booking.id : await _nextBookingId();
     final created = booking.copyWith(
@@ -118,114 +91,97 @@ class BookingRepository {
     return created;
   }
 
-  /// Confirm booking and upload signature: creates or finalizes the booking with status: 1 (Confirmed)
-  Future<BookingModel> confirmBookingWithSignature({
+  /// Submit booking after customer reviews details, accepts terms, selects
+  /// a payment method, and optionally attaches a payment transfer slip.
+  ///
+  /// Saved with `status: 0` (Pending Confirmation) so the agency admin can
+  /// verify the payment slip and confirm the booking.
+  Future<BookingModel> submitBookingWithPayment({
     required BookingModel booking,
-    required Uint8List signatureBytes,
+    required String paymentMethod,
+    required bool termsAccepted,
+    Uint8List? paymentSlipBytes,
+    String? paymentSlipFileName,
   }) async {
-    String? signatureUrl;
+    String? uploadedSlipUrl;
     final tempId = booking.id != 0
         ? booking.id
         : DateTime.now().millisecondsSinceEpoch % 100000;
-    final fileName =
-        'sign_${tempId}_${DateTime.now().millisecondsSinceEpoch}.png';
 
-    if (FirebaseStorageService.isAvailable) {
+    if (paymentSlipBytes != null &&
+        paymentSlipBytes.isNotEmpty &&
+        CloudinaryStorageService.isAvailable) {
       try {
-        // Upload binary signature PNG to Firebase Storage folder 'signatures'
-        signatureUrl = await _storageService.uploadSignature(
-          bytes: signatureBytes,
-          fileName: fileName,
+        uploadedSlipUrl = await _storageService.uploadPaymentSlip(
+          bytes: paymentSlipBytes,
+          originalName: paymentSlipFileName ?? 'payment_slip.jpg',
+          prefix: 'slip_$tempId',
         );
       } catch (e) {
         debugPrint(
-          '[BookingRepository] Signature upload to Firebase Storage failed: $e',
+          '[BookingRepository] Payment slip upload to Cloudinary failed: $e',
         );
+        rethrow;
       }
     }
 
-    // If booking was not yet created in DB (id == 0), create it now with status: 1 (CONFIRMED)
-    if (booking.id == 0) {
-      final confirmedPayload = booking.copyWith(
-        id: 0,
-        bookingDate: DateTime.now().toString().substring(0, 19),
-        status: 1, // CONFIRMED upon clicking 'Confirm & Generate Voucher'
-        signatureUrl: signatureUrl,
-      );
-
-      return createBooking(confirmedPayload);
-    }
-
-    // If booking already exists, mark confirmed (status = 1) and attach signature
-    final confirmed = booking.copyWith(
-      status: 1,
-      signatureUrl: signatureUrl ?? booking.signatureUrl,
+    final payload = booking.copyWith(
+      bookingDate: booking.bookingDate.isNotEmpty
+          ? booking.bookingDate
+          : DateTime.now().toString().substring(0, 19),
+      status: 0, // Pending Confirmation until admin verifies payment
+      paymentMethod: paymentMethod,
+      paymentSlipUrl: uploadedSlipUrl ?? booking.paymentSlipUrl,
+      termsAccepted: termsAccepted,
     );
 
-    if (_isFirestoreAvailable) {
-      try {
+    return createBooking(payload);
+  }
+
+  /// Upload or replace a payment receipt slip for an existing booking.
+  Future<String?> uploadPaymentSlip({
+    required int bookingId,
+    required Uint8List slipBytes,
+    required String originalName,
+    String? paymentMethod,
+  }) async {
+    if (!CloudinaryStorageService.isAvailable) return null;
+
+    try {
+      final url = await _storageService.uploadPaymentSlip(
+        bytes: slipBytes,
+        originalName: originalName,
+        prefix: 'slip_$bookingId',
+      );
+
+      if (_isFirestoreAvailable) {
         final updateData = <String, dynamic>{
-          ...confirmed.toJson(),
-          'status': 1,
+          'id': bookingId,
+          'payment_slip_url': url,
           'updated_at': DateTime.now().toIso8601String(),
         };
-        if (signatureUrl != null) {
-          updateData['signature_url'] = signatureUrl;
+        if (paymentMethod != null && paymentMethod.isNotEmpty) {
+          updateData['payment_method'] = paymentMethod;
         }
         await _db
             .collection(bookingsCollection)
-            .doc(booking.id.toString())
+            .doc(bookingId.toString())
             .set(updateData, SetOptions(merge: true));
-      } catch (e) {
-        debugPrint(
-          '[BookingRepository] confirmBookingWithSignature Firestore error: $e',
+      }
+
+      final idx = _localBookings.indexWhere((b) => b.id == bookingId);
+      if (idx != -1) {
+        _localBookings[idx] = _localBookings[idx].copyWith(
+          paymentSlipUrl: url,
+          paymentMethod: paymentMethod,
         );
       }
+
+      return url;
+    } catch (e) {
+      debugPrint('[BookingRepository] uploadPaymentSlip error: $e');
+      rethrow;
     }
-
-    final idx = _localBookings.indexWhere((b) => b.id == booking.id);
-    if (idx != -1) {
-      _localBookings[idx] = confirmed;
-    } else {
-      _localBookings.insert(0, confirmed);
-    }
-
-    return confirmed;
-  }
-
-  /// Upload customer signature to Firebase Storage and update Firestore booking
-  Future<String?> uploadSignature(int bookingId, Uint8List signatureBytes) async {
-    final fileName =
-        'sign_${bookingId}_${DateTime.now().millisecondsSinceEpoch}.png';
-
-    if (FirebaseStorageService.isAvailable) {
-      try {
-        final url = await _storageService.uploadSignature(
-          bytes: signatureBytes,
-          fileName: fileName,
-        );
-
-        if (_isFirestoreAvailable) {
-          await _db
-              .collection(bookingsCollection)
-              .doc(bookingId.toString())
-              .set(
-                {
-                  'id': bookingId,
-                  'signature_url': url,
-                  'updated_at': DateTime.now().toIso8601String(),
-                },
-                SetOptions(merge: true),
-              );
-        }
-
-        return url;
-      } catch (e) {
-        debugPrint('[BookingRepository] uploadSignature error: $e');
-      }
-    }
-
-    return null;
   }
 
   /// Fetch bookings for the logged-in Firebase user from Cloud Firestore

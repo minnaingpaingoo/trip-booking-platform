@@ -29,6 +29,10 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
+    match /app_settings/{docId} {
+      allow read, write: if true;
+    }
+
     match /users/{docId} {
       // Signed-in users can read their own profile or admin role doc
       // (supports both doc ID == uid and Auto-ID docs containing uid/email fields)

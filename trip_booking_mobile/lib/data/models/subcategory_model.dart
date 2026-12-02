@@ -1,4 +1,4 @@
-import '../services/firebase_storage_service.dart';
+import '../services/cloudinary_storage_service.dart';
 
 class SubcategoryModel {
   final int id;
@@ -15,9 +15,9 @@ class SubcategoryModel {
     this.detail,
   });
 
-  String? get pictureUrl => FirebaseStorageService.resolveImageUrl(
+  String? get pictureUrl => CloudinaryStorageService.resolveImageUrl(
         picture,
-        folder: FirebaseStorageService.packagesFolder,
+        folder: CloudinaryStorageService.packagesFolder,
       );
 
   static int _parseInt(dynamic value) {
