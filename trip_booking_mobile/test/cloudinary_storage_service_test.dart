@@ -29,6 +29,18 @@ void main() {
         ),
         'payment-receipts',
       );
+      expect(
+        CloudinaryStorageService.presetForFolder(
+          CloudinaryStorageService.hotelsFolder,
+        ),
+        'hotels',
+      );
+      expect(
+        CloudinaryStorageService.presetForFolder(
+          CloudinaryStorageService.vehiclesFolder,
+        ),
+        'vehicles',
+      );
     });
 
     test('resolves bare package filename to Cloudinary URL', () {

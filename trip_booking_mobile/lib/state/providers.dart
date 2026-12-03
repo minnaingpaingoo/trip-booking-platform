@@ -6,7 +6,10 @@ import '../data/models/category_model.dart';
 import '../data/models/package_model.dart';
 import '../data/models/advertisement_model.dart';
 import '../data/models/home_config_model.dart';
+import '../data/models/hotel_model.dart';
 import '../data/models/subcategory_model.dart';
+import '../data/models/trip_date_model.dart';
+import '../data/models/vehicle_model.dart';
 import '../data/models/booking_model.dart';
 
 // Repositories
@@ -73,8 +76,12 @@ class AuthNotifier extends StateNotifier<bool> {
     await _repo.sendPasswordResetEmail(email);
   }
 
-  Future<void> updateProfile({String? name, String? phone}) async {
-    await _repo.updateProfile(name: name, phone: phone);
+  Future<void> updateProfile({
+    String? name,
+    String? phone,
+    String? photoUrl,
+  }) async {
+    await _repo.updateProfile(name: name, phone: phone, photoUrl: photoUrl);
     _ref.read(userProfileVersionProvider.notifier).state++;
   }
 
@@ -122,6 +129,24 @@ final advertisementsProvider = StreamProvider<List<AdvertisementModel>>((ref) {
 
 final homeConfigProvider = StreamProvider<HomeConfigModel>((ref) {
   return ref.watch(packageRepositoryProvider).watchHomeConfig();
+});
+
+final vehiclesProvider = StreamProvider<List<VehicleModel>>((ref) {
+  return ref.watch(packageRepositoryProvider).watchVehicles();
+});
+
+final hotelsProvider = StreamProvider<List<HotelModel>>((ref) {
+  return ref.watch(packageRepositoryProvider).watchHotels();
+});
+
+final tripDatesByPackageProvider =
+    StreamProvider.family<List<TripDateModel>, int>((ref, packageId) {
+  return ref.watch(packageRepositoryProvider).watchTripDates(packageId);
+});
+
+final tripDateStreamProvider =
+    StreamProvider.family<TripDateModel?, int>((ref, tripDateId) {
+  return ref.watch(packageRepositoryProvider).watchTripDate(tripDateId);
 });
 
 final subcategoriesProvider =

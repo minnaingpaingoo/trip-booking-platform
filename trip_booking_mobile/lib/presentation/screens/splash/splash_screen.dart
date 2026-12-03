@@ -3,8 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../state/providers.dart';
+import '../../../state/settings_provider.dart';
 import '../admin/admin_dashboard_screen.dart';
 import '../admin/admin_login_screen.dart';
 import '../main_nav_screen.dart';
@@ -25,7 +27,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   late final Animation<Offset> _slideAnimation;
   late final Animation<double> _pulseAnimation;
 
-  String _loadingStatus = 'Discovering wonders...';
+  String _loadingStatusKey = 'profile.splash_discovering';
   Timer? _statusTimer1;
   Timer? _statusTimer2;
 
@@ -77,7 +79,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     _statusTimer1 = Timer(const Duration(milliseconds: 900), () {
       if (mounted) {
         setState(() {
-          _loadingStatus = 'Loading travel packages & dates...';
+          _loadingStatusKey = 'profile.splash_loading';
         });
       }
     });
@@ -85,7 +87,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     _statusTimer2 = Timer(const Duration(milliseconds: 1700), () {
       if (mounted) {
         setState(() {
-          _loadingStatus = 'Welcome to Myanmar!';
+          _loadingStatusKey = 'profile.splash_welcome';
         });
       }
     });
@@ -132,8 +134,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
           }
         }
         nextScreen = isVerifiedAdmin
-            ? const AdminDashboardScreen()
-            : const AdminLoginScreen();
+            ? const AdminModeScope(child: AdminDashboardScreen())
+            : const AdminModeScope(child: AdminLoginScreen());
       } else {
         nextScreen = const MainNavScreen();
       }
@@ -291,7 +293,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                             child: Column(
                               children: [
                                 Text(
-                                  'TRIP BOOKING',
+                                  context.tr('profile.splash_title'),
                                   textAlign: TextAlign.center,
                                   style: GoogleFonts.poppins(
                                     fontSize: 28,
@@ -322,7 +324,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                     ),
                                   ),
                                   child: Text(
-                                    'EXPLORE MYANMAR',
+                                    context.tr('profile.splash_explore'),
                                     style: GoogleFonts.poppins(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
@@ -333,7 +335,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                                 ),
                                 const SizedBox(height: 18),
                                 Text(
-                                  'Discover Myanmar’s most breathtaking destinations,\ncurated tour packages, and travel with ease.',
+                                  context.tr('profile.splash_tagline'),
                                   textAlign: TextAlign.center,
                                   style: GoogleFonts.poppins(
                                     fontSize: 13,
@@ -370,8 +372,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                               AnimatedSwitcher(
                                 duration: const Duration(milliseconds: 350),
                                 child: Text(
-                                  _loadingStatus,
-                                  key: ValueKey<String>(_loadingStatus),
+                                  context.tr(_loadingStatusKey),
+                                  key: ValueKey<String>(_loadingStatusKey),
                                   style: GoogleFonts.poppins(
                                     fontSize: 12,
                                     color: Colors.white70,
@@ -406,7 +408,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          'Official Tourism Network • v1.0.0',
+                          context.tr('profile.splash_official'),
                           style: GoogleFonts.poppins(
                             fontSize: 11,
                             color: Colors.white60,

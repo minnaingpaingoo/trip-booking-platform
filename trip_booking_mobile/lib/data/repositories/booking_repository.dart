@@ -3,7 +3,23 @@ import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../models/booking_model.dart';
+import '../models/trip_date_model.dart';
 import '../services/cloudinary_storage_service.dart';
+import '../services/firestore_catalog_service.dart';
+
+/// Thrown when one or more Express Coach seats selected by a customer were
+/// booked or blocked by someone else before the transaction committed.
+class SeatAlreadyTakenException implements Exception {
+  final List<String> conflictingSeats;
+
+  const SeatAlreadyTakenException(this.conflictingSeats);
+
+  @override
+  String toString() {
+    final joined = conflictingSeats.join(', ');
+    return 'Seat(s) $joined are no longer available. Please choose different seat(s).';
+  }
+}
 
 class BookingRepository {
   static const String bookingsCollection = 'bookings';
@@ -52,7 +68,37 @@ class BookingRepository {
     return maxId > 0 ? maxId + 1 : DateTime.now().millisecondsSinceEpoch % 100000;
   }
 
+  /// Pure validation helper used by both Firestore transaction locking and unit tests.
+  /// Returns any seats in [requestedSeats] that are already booked or blocked.
+  static List<String> findConflictingSeats({
+    required List<String> requestedSeats,
+    required Map<String, int> bookedSeats,
+    required List<String> blockedSeats,
+    int? ignoreBookingId,
+  }) {
+    final blockedSet = blockedSeats.toSet();
+    final conflicts = <String>[];
+    for (final seat in requestedSeats) {
+      if (blockedSet.contains(seat)) {
+        conflicts.add(seat);
+        continue;
+      }
+      final existingBookingId = bookedSeats[seat];
+      if (existingBookingId != null &&
+          existingBookingId != 0 &&
+          existingBookingId != ignoreBookingId) {
+        conflicts.add(seat);
+      }
+    }
+    return conflicts;
+  }
+
   /// Persist a submitted booking to Cloud Firestore.
+  ///
+  /// When [booking.tripDateId] and [booking.selectedSeats] are present, runs an
+  /// atomic Firestore transaction that verifies none of the seats were booked
+  /// concurrently, locks them in `trip_dates/{tripDateId}.booked_seats`, and
+  /// writes the booking document together.
   Future<BookingModel> createBooking(BookingModel booking) async {
     final nowString = DateTime.now().toString().substring(0, 19);
     final authUser = _currentUser;
@@ -67,22 +113,61 @@ class BookingRepository {
     );
 
     if (_isFirestoreAvailable) {
-      try {
-        await _db
-            .collection(bookingsCollection)
-            .doc(created.id.toString())
-            .set(
-              {
-                ...created.toJson(),
-                'updated_at': DateTime.now().toIso8601String(),
-              },
+      final bookingRef =
+          _db.collection(bookingsCollection).doc(created.id.toString());
+      final bookingPayload = {
+        ...created.toJson(),
+        'updated_at': DateTime.now().toIso8601String(),
+      };
+
+      if (created.tripDateId != null && created.selectedSeats.isNotEmpty) {
+        final tripDateRef = _db
+            .collection(FirestoreCatalogService.tripDatesCollection)
+            .doc(created.tripDateId.toString());
+
+        await _db.runTransaction((tx) async {
+          final tripSnap = await tx.get(tripDateRef);
+          if (tripSnap.exists && tripSnap.data() != null) {
+            final currentTrip =
+                TripDateModel.fromJson(tripSnap.data()!, docId: tripSnap.id);
+            final conflicts = findConflictingSeats(
+              requestedSeats: created.selectedSeats,
+              bookedSeats: currentTrip.bookedSeats,
+              blockedSeats: currentTrip.blockedSeats,
+              ignoreBookingId: created.id,
+            );
+            if (conflicts.isNotEmpty) {
+              throw SeatAlreadyTakenException(conflicts);
+            }
+
+            final updatedBookedSeats = Map<String, int>.from(
+              currentTrip.bookedSeats,
+            );
+            for (final seat in created.selectedSeats) {
+              updatedBookedSeats[seat] = created.id;
+            }
+            tx.set(
+              tripDateRef,
+              {'booked_seats': updatedBookedSeats},
               SetOptions(merge: true),
             );
+          }
+
+          tx.set(bookingRef, bookingPayload, SetOptions(merge: true));
+        });
+
         debugPrint(
-          '[BookingRepository] Saved booking #${created.id} to Cloud Firestore',
+          '[BookingRepository] Transactionally locked seats ${created.selectedSeats} on trip_date #${created.tripDateId} for booking #${created.id}',
         );
-      } catch (e) {
-        debugPrint('[BookingRepository] createBooking Firestore error: $e');
+      } else {
+        try {
+          await bookingRef.set(bookingPayload, SetOptions(merge: true));
+          debugPrint(
+            '[BookingRepository] Saved booking #${created.id} to Cloud Firestore',
+          );
+        } catch (e) {
+          debugPrint('[BookingRepository] createBooking Firestore error: $e');
+        }
       }
     }
 
@@ -103,6 +188,28 @@ class BookingRepository {
     Uint8List? paymentSlipBytes,
     String? paymentSlipFileName,
   }) async {
+    // Pre-check Express seat availability BEFORE uploading payment slip to Cloudinary
+    if (_isFirestoreAvailable &&
+        booking.tripDateId != null &&
+        booking.selectedSeats.isNotEmpty) {
+      final tripSnap = await _db
+          .collection(FirestoreCatalogService.tripDatesCollection)
+          .doc(booking.tripDateId.toString())
+          .get();
+      if (tripSnap.exists && tripSnap.data() != null) {
+        final currentTrip =
+            TripDateModel.fromJson(tripSnap.data()!, docId: tripSnap.id);
+        final conflicts = findConflictingSeats(
+          requestedSeats: booking.selectedSeats,
+          bookedSeats: currentTrip.bookedSeats,
+          blockedSeats: currentTrip.blockedSeats,
+        );
+        if (conflicts.isNotEmpty) {
+          throw SeatAlreadyTakenException(conflicts);
+        }
+      }
+    }
+
     String? uploadedSlipUrl;
     final tempId = booking.id != 0
         ? booking.id
@@ -217,20 +324,75 @@ class BookingRepository {
     return List.from(_localBookings);
   }
 
-  /// Cancel booking by Customer (Status = 2, CancelBy = 'u')
+  /// Atomically updates or deletes a booking AND releases any Express Coach seats
+  /// it held on `trip_dates/{tripDateId}`.
+  Future<void> _updateOrDeleteBookingAndReleaseSeats({
+    required int bookingId,
+    Map<String, dynamic>? bookingUpdateData,
+    bool deleteBooking = false,
+    bool releaseSeats = false,
+  }) async {
+    final bookingRef =
+        _db.collection(bookingsCollection).doc(bookingId.toString());
+
+    await _db.runTransaction((tx) async {
+      final bookingSnap = await tx.get(bookingRef);
+      BookingModel? existing;
+      if (bookingSnap.exists && bookingSnap.data() != null) {
+        existing = BookingModel.fromJson(
+          bookingSnap.data()!,
+          docId: bookingSnap.id,
+        );
+      }
+
+      if (releaseSeats &&
+          existing != null &&
+          existing.tripDateId != null &&
+          existing.selectedSeats.isNotEmpty) {
+        final tripDateRef = _db
+            .collection(FirestoreCatalogService.tripDatesCollection)
+            .doc(existing.tripDateId.toString());
+        final tripSnap = await tx.get(tripDateRef);
+        if (tripSnap.exists && tripSnap.data() != null) {
+          final currentTrip =
+              TripDateModel.fromJson(tripSnap.data()!, docId: tripSnap.id);
+          final updatedSeats = Map<String, int>.from(currentTrip.bookedSeats);
+          var removedAny = false;
+          for (final seat in existing.selectedSeats) {
+            if (updatedSeats[seat] == bookingId) {
+              updatedSeats.remove(seat);
+              removedAny = true;
+            }
+          }
+          if (removedAny) {
+            tx.update(tripDateRef, {'booked_seats': updatedSeats});
+          }
+        }
+      }
+
+      if (deleteBooking) {
+        tx.delete(bookingRef);
+      } else if (bookingUpdateData != null) {
+        tx.set(bookingRef, bookingUpdateData, SetOptions(merge: true));
+      }
+    });
+  }
+
+  /// Cancel booking by Customer (Status = 2, CancelBy = 'u') and release seats.
   Future<bool> cancelBooking(int bookingId) async {
     var updatedRemote = false;
 
     if (_isFirestoreAvailable) {
       try {
-        await _db.collection(bookingsCollection).doc(bookingId.toString()).set(
-          {
+        await _updateOrDeleteBookingAndReleaseSeats(
+          bookingId: bookingId,
+          releaseSeats: true,
+          bookingUpdateData: {
             'id': bookingId,
             'status': 2,
             'cancel_by': 'u',
             'updated_at': DateTime.now().toIso8601String(),
           },
-          SetOptions(merge: true),
         );
         updatedRemote = true;
       } catch (e) {
@@ -269,7 +431,8 @@ class BookingRepository {
     return List.from(_localBookings);
   }
 
-  /// Admin: Update booking status (1 = Confirmed, 2 = Cancelled, 0 = Pending)
+  /// Admin: Update booking status (1 = Confirmed, 2 = Cancelled, 0 = Pending).
+  /// When cancelling (`status == 2`), automatically releases any Express seats.
   Future<bool> updateBookingStatusAdmin(
     int bookingId,
     int status, {
@@ -277,16 +440,36 @@ class BookingRepository {
   }) async {
     var updatedRemote = false;
 
+    // Confirming an advance booking means the deposit slip was verified.
+    int? depositToRecord;
+
     if (_isFirestoreAvailable) {
       try {
-        await _db.collection(bookingsCollection).doc(bookingId.toString()).set(
-          {
-            'id': bookingId,
-            'status': status,
-            'cancel_by': status == 2 ? cancelBy : null,
-            'updated_at': DateTime.now().toIso8601String(),
-          },
-          SetOptions(merge: true),
+        final updateData = <String, dynamic>{
+          'id': bookingId,
+          'status': status,
+          'cancel_by': status == 2 ? cancelBy : null,
+          'updated_at': DateTime.now().toIso8601String(),
+        };
+
+        if (status == 1) {
+          final snap = await _db
+              .collection(bookingsCollection)
+              .doc(bookingId.toString())
+              .get();
+          if (snap.exists && snap.data() != null) {
+            final existing = BookingModel.fromJson(snap.data()!, docId: snap.id);
+            if (existing.isAdvance && existing.paidAmount < existing.advanceAmount) {
+              depositToRecord = existing.advanceAmount;
+              updateData['paid_amount'] = existing.advanceAmount;
+            }
+          }
+        }
+
+        await _updateOrDeleteBookingAndReleaseSeats(
+          bookingId: bookingId,
+          releaseSeats: status == 2,
+          bookingUpdateData: updateData,
         );
         updatedRemote = true;
       } catch (e) {
@@ -298,10 +481,15 @@ class BookingRepository {
 
     final index = _localBookings.indexWhere((b) => b.id == bookingId);
     if (index != -1) {
-      _localBookings[index] = _localBookings[index].copyWith(
+      final local = _localBookings[index];
+      final record = status == 1 &&
+          local.isAdvance &&
+          local.paidAmount < local.advanceAmount;
+      _localBookings[index] = local.copyWith(
         status: status,
         cancelBy: status == 2 ? cancelBy : null,
         clearCancelBy: status != 2,
+        paidAmount: record ? (depositToRecord ?? local.advanceAmount) : null,
       );
       return true;
     }
@@ -309,14 +497,83 @@ class BookingRepository {
     return updatedRemote;
   }
 
-  /// Admin: Delete a booking record from Cloud Firestore
+  /// Admin: mark the remaining balance of an advance booking as fully paid.
+  Future<bool> markBalancePaidAdmin(BookingModel booking) async {
+    var updatedRemote = false;
+
+    if (_isFirestoreAvailable) {
+      try {
+        await _db.collection(bookingsCollection).doc(booking.id.toString()).set(
+          {
+            'id': booking.id,
+            'paid_amount': booking.totalPrice,
+            'updated_at': DateTime.now().toIso8601String(),
+          },
+          SetOptions(merge: true),
+        );
+        updatedRemote = true;
+      } catch (e) {
+        debugPrint('[BookingRepository] markBalancePaidAdmin error: $e');
+      }
+    }
+
+    final index = _localBookings.indexWhere((b) => b.id == booking.id);
+    if (index != -1) {
+      _localBookings[index] =
+          _localBookings[index].copyWith(paidAmount: booking.totalPrice);
+      return true;
+    }
+
+    return updatedRemote;
+  }
+
+  /// Customer: upload the payment slip for the remaining balance.
+  Future<String?> uploadBalanceSlip({
+    required int bookingId,
+    required Uint8List slipBytes,
+    required String originalName,
+  }) async {
+    if (!CloudinaryStorageService.isAvailable) return null;
+
+    try {
+      final url = await _storageService.uploadPaymentSlip(
+        bytes: slipBytes,
+        originalName: originalName,
+        prefix: 'balance_$bookingId',
+      );
+
+      if (_isFirestoreAvailable) {
+        await _db.collection(bookingsCollection).doc(bookingId.toString()).set(
+          {
+            'id': bookingId,
+            'balance_slip_url': url,
+            'updated_at': DateTime.now().toIso8601String(),
+          },
+          SetOptions(merge: true),
+        );
+      }
+
+      final idx = _localBookings.indexWhere((b) => b.id == bookingId);
+      if (idx != -1) {
+        _localBookings[idx] = _localBookings[idx].copyWith(balanceSlipUrl: url);
+      }
+
+      return url;
+    } catch (e) {
+      debugPrint('[BookingRepository] uploadBalanceSlip error: $e');
+      rethrow;
+    }
+  }
+
+  /// Admin: Delete a booking record from Cloud Firestore and release its seats.
   Future<bool> deleteBookingAdmin(int bookingId) async {
     if (_isFirestoreAvailable) {
       try {
-        await _db
-            .collection(bookingsCollection)
-            .doc(bookingId.toString())
-            .delete();
+        await _updateOrDeleteBookingAndReleaseSeats(
+          bookingId: bookingId,
+          deleteBooking: true,
+          releaseSeats: true,
+        );
       } catch (e) {
         debugPrint('[BookingRepository] deleteBookingAdmin Firestore error: $e');
       }

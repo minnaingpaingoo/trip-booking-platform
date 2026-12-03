@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
 import '../../../../data/models/home_config_model.dart';
 import '../../../../data/services/cloudinary_storage_service.dart';
 import '../../../../state/providers.dart';
@@ -358,6 +359,160 @@ class _AdminHomeScreenViewState extends ConsumerState<AdminHomeScreenView> {
                                   ? null
                                   : () =>
                                         _showAppInfoEditDialog(context, config),
+                              icon: const Icon(Icons.edit_outlined, size: 16),
+                              label: const Text('Edit'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // Agency Contact Info (Customer Contact sheet + Booking Voucher)
+                    Card(
+                      elevation: 1.5,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 14,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppTheme.primary.withAlpha(20),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.support_agent,
+                                color: AppTheme.primary,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Contact Trip Agency Info',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${config.agencyName}\n${config.agencyAddress}\n${config.agencyPhone} • ${config.agencyEmail}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Shown in the customer Contact sheet and on Booking Vouchers.',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontStyle: FontStyle.italic,
+                                      color: Colors.grey.shade500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _isSaving
+                                  ? null
+                                  : () => _showAgencyInfoEditDialog(
+                                        context,
+                                        config,
+                                      ),
+                              icon: const Icon(Icons.edit_outlined, size: 16),
+                              label: const Text('Edit'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    // Advance Payment (global deposit settings)
+                    Card(
+                      elevation: 1.5,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 14,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppTheme.primary.withAlpha(20),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.savings_outlined,
+                                color: AppTheme.primary,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Advance Payment (Deposit)',
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    config.advancePaymentEnabled
+                                        ? 'ON • Fixed deposit ${Formatters.formatCurrency(config.advanceAmount)} • Balance due ${config.balanceDueDaysBefore} day(s) before departure'
+                                        : 'OFF • Customers pay the full amount (packages can still set their own deposit).',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Each package can override the deposit in Tour Packages.',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontStyle: FontStyle.italic,
+                                      color: Colors.grey.shade500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _isSaving
+                                  ? null
+                                  : () => _showAdvancePaymentEditDialog(
+                                        context,
+                                        config,
+                                      ),
                               icon: const Icon(Icons.edit_outlined, size: 16),
                               label: const Text('Edit'),
                             ),
@@ -884,8 +1039,205 @@ class _AdminHomeScreenViewState extends ConsumerState<AdminHomeScreenView> {
     );
   }
 
-  void _showAppInfoEditDialog(BuildContext context, HomeConfigModel config) {
-    final versionCtrl = TextEditingController(text: config.appVersion);
+  void _showAdvancePaymentEditDialog(
+    BuildContext context,
+    HomeConfigModel config,
+  ) {
+    var enabled = config.advancePaymentEnabled;
+    final amountCtrl = TextEditingController(
+      text: config.advanceAmount.toString(),
+    );
+    final daysCtrl = TextEditingController(
+      text: config.balanceDueDaysBefore.toString(),
+    );
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Advance Payment (Deposit)'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Allow advance payment'),
+                    subtitle: const Text(
+                      'Customers can pay a fixed deposit now and the balance later.',
+                    ),
+                    value: enabled,
+                    onChanged: (v) => setDialogState(() => enabled = v),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: amountCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Fixed Deposit Amount (MMK) *',
+                      hintText: 'e.g. 50000',
+                      prefixIcon: Icon(Icons.savings_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: daysCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Balance due (days before departure) *',
+                      hintText: 'e.g. 7',
+                      prefixIcon: Icon(Icons.event_available_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'The deposit is only offered when it is smaller than the booking total. A package can set its own deposit (or 0 to turn it off) in Tour Packages.',
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final amount = int.tryParse(amountCtrl.text.trim());
+                final days = int.tryParse(daysCtrl.text.trim());
+                if (amount == null || amount <= 0 || days == null || days < 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Enter a deposit amount above 0 and a valid number of days.',
+                      ),
+                    ),
+                  );
+                  return;
+                }
+                Navigator.pop(dialogCtx);
+                await _saveConfig(
+                  config.copyWith(
+                    advancePaymentEnabled: enabled,
+                    advanceAmount: amount,
+                    balanceDueDaysBefore: days,
+                  ),
+                  successMessage: 'Advance payment settings updated!',
+                );
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAgencyInfoEditDialog(BuildContext context, HomeConfigModel config) {    final nameCtrl = TextEditingController(text: config.agencyName);
+    final addressCtrl = TextEditingController(text: config.agencyAddress);
+    final phoneCtrl = TextEditingController(text: config.agencyPhone);
+    final emailCtrl = TextEditingController(text: config.agencyEmail);
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Edit Contact Trip Agency Info'),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Agency Name *',
+                    prefixIcon: Icon(Icons.business),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: addressCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Address *',
+                    hintText: 'Opens in Google Maps when tapped',
+                    prefixIcon: Icon(Icons.location_on_outlined),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(
+                    labelText: 'Phone *',
+                    hintText: 'e.g. (+95) 9-1234-5678',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(
+                    labelText: 'Email *',
+                    prefixIcon: Icon(Icons.email_outlined),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final name = nameCtrl.text.trim();
+              final address = addressCtrl.text.trim();
+              final phone = phoneCtrl.text.trim();
+              final email = emailCtrl.text.trim();
+              if (name.isEmpty ||
+                  address.isEmpty ||
+                  phone.isEmpty ||
+                  email.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please fill in all fields.')),
+                );
+                return;
+              }
+              if (!email.contains('@') || !email.contains('.')) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please enter a valid email.')),
+                );
+                return;
+              }
+              Navigator.pop(dialogCtx);
+              await _saveConfig(
+                config.copyWith(
+                  agencyName: name,
+                  agencyAddress: address,
+                  agencyPhone: phone,
+                  agencyEmail: email,
+                ),
+                successMessage: 'Agency contact info updated!',
+              );
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAppInfoEditDialog(BuildContext context, HomeConfigModel config) {    final versionCtrl = TextEditingController(text: config.appVersion);
     final devCtrl = TextEditingController(text: config.developedBy);
 
     showDialog(

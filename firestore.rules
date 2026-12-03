@@ -17,6 +17,14 @@ service cloud.firestore {
       allow read, write: if true;
     }
 
+    match /vehicles/{docId} {
+      allow read, write: if true;
+    }
+
+    match /hotels/{docId} {
+      allow read, write: if true;
+    }
+
     match /trip_dates/{docId} {
       allow read, write: if true;
     }

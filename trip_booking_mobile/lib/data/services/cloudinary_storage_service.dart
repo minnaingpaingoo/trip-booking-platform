@@ -11,10 +11,14 @@ class CloudinaryStorageService {
   static const String packagesPreset = 'packages';
   static const String advertisementsPreset = 'advertisements';
   static const String paymentReceiptsPreset = 'payment-receipts';
+  static const String hotelsPreset = 'hotels';
+  static const String vehiclesPreset = 'vehicles';
 
   static const String packagesFolder = 'packages';
   static const String advertisementsFolder = 'advertisements';
   static const String paymentSlipsFolder = 'payment_slips';
+  static const String hotelsFolder = 'hotels';
+  static const String vehiclesFolder = 'vehicles';
 
   static Uri get uploadEndpoint =>
       Uri.parse('https://api.cloudinary.com/v1_1/$cloudName/image/upload');
@@ -31,6 +35,12 @@ class CloudinaryStorageService {
         normalized == 'payment-receipts' ||
         normalized == 'receipts') {
       return paymentReceiptsPreset;
+    }
+    if (normalized == hotelsFolder || normalized == 'hotel') {
+      return hotelsPreset;
+    }
+    if (normalized == vehiclesFolder || normalized == 'vehicle') {
+      return vehiclesPreset;
     }
     return packagesPreset;
   }

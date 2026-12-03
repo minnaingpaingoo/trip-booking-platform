@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:trip_booking_mobile/presentation/screens/admin/views/admin_dates_view.dart';
 import '../../../state/admin_providers.dart';
 import '../../../state/providers.dart';
+import '../../../state/settings_provider.dart';
 import '../../../core/theme/app_theme.dart';
 import 'views/admin_overview_view.dart';
 import 'views/admin_bookings_view.dart';
@@ -12,6 +13,7 @@ import 'views/admin_packages_view.dart';
 import 'views/admin_popular_packages_view.dart';
 import 'views/admin_categories_view.dart';
 import 'views/admin_vehicles_view.dart';
+import 'views/admin_hotels_view.dart';
 import 'views/admin_ads_view.dart';
 import 'views/admin_home_screen_view.dart';
 import 'admin_login_screen.dart';
@@ -55,12 +57,17 @@ class AdminDashboardScreen extends ConsumerWidget {
         activeIcon: Icons.category,
       ),
       _AdminNavItem(
-        title: 'Vehicle Rates',
-        icon: Icons.directions_car_outlined,
-        activeIcon: Icons.directions_car,
+        title: 'Vehicles & Fleet',
+        icon: Icons.directions_bus_outlined,
+        activeIcon: Icons.directions_bus,
       ),
       _AdminNavItem(
-        title: 'Scheduled Dates',
+        title: 'Hotels',
+        icon: Icons.hotel_outlined,
+        activeIcon: Icons.hotel,
+      ),
+      _AdminNavItem(
+        title: 'Dates & Seat Maps',
         icon: Icons.calendar_month_outlined,
         activeIcon: Icons.calendar_month,
       ),
@@ -83,6 +90,7 @@ class AdminDashboardScreen extends ConsumerWidget {
       AdminPopularPackagesView(),
       AdminCategoriesView(),
       AdminVehiclesView(),
+      AdminHotelsView(),
       AdminDatesView(),
       AdminAdsView(),
       AdminHomeScreenView(),
@@ -258,7 +266,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                         isSelected ? item.activeIcon : item.icon,
                         color: isSelected
                             ? AppTheme.primary
-                            : Colors.grey.shade700,
+                            : Colors.black,
                       ),
                       title: Text(
                         item.title,
@@ -478,7 +486,7 @@ class AdminDashboardScreen extends ConsumerWidget {
                               isSelected ? item.activeIcon : item.icon,
                               color: isSelected
                                   ? Colors.white
-                                  : Colors.grey.shade700,
+                                  : Colors.black,
                               size: 20,
                             ),
                             const SizedBox(width: 12),
@@ -704,7 +712,9 @@ class AdminDashboardScreen extends ConsumerWidget {
       if (context.mounted) {
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => const AdminLoginScreen()),
+          MaterialPageRoute(
+          builder: (_) => const AdminModeScope(child: AdminLoginScreen()),
+        ),
           (route) => false,
         );
       }

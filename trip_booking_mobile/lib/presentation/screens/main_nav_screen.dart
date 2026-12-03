@@ -3,6 +3,7 @@ import 'home/home_screen.dart';
 import 'history/history_screen.dart';
 import 'profile/profile_screen.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/l10n/app_strings.dart';
 
 class MainNavScreen extends StatefulWidget {
   const MainNavScreen({super.key});
@@ -31,21 +32,21 @@ class _MainNavScreenState extends State<MainNavScreen> {
         selectedIndex: _currentIndex,
         onDestinationSelected: (idx) => setState(() => _currentIndex = idx),
         indicatorColor: AppTheme.primary.withAlpha(40),
-        destinations: const [
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore, color: AppTheme.primary),
-            label: 'Explore',
+            icon: const Icon(Icons.explore_outlined),
+            selectedIcon: const Icon(Icons.explore, color: AppTheme.primary),
+            label: context.tr('home.nav.explore'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.confirmation_number_outlined),
-            selectedIcon: Icon(Icons.confirmation_number, color: AppTheme.primary),
-            label: 'My Trips',
+            icon: const Icon(Icons.confirmation_number_outlined),
+            selectedIcon: const Icon(Icons.confirmation_number, color: AppTheme.primary),
+            label: context.tr('home.nav.my_trips'),
           ),
           NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person, color: AppTheme.primary),
-            label: 'Account',
+            icon: const Icon(Icons.person_outline),
+            selectedIcon: const Icon(Icons.person, color: AppTheme.primary),
+            label: context.tr('home.nav.account'),
           ),
         ],
       ),

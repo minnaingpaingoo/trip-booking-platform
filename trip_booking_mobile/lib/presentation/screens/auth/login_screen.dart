@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_colors.dart';
 import '../../../state/providers.dart';
 import '../../widgets/google_auth_button.dart';
 import 'register_screen.dart';
@@ -41,9 +43,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Login successful! Welcome back.'),
-            backgroundColor: Color(0xFF06D6A0),
+          SnackBar(
+            content: Text(context.tr('auth.login.success')),
+            backgroundColor: const Color(0xFF06D6A0),
           ),
         );
         Navigator.pop(context);
@@ -55,7 +57,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Login failed: ${e.toString().replaceAll('Exception:', '').trim()}',
+              context.tr('auth.login.failed', {
+                'error': e.toString().replaceAll('Exception:', '').trim(),
+              }),
             ),
             backgroundColor: Colors.red,
           ),
@@ -75,9 +79,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
       if (mounted && signedIn) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Signed in with Google! Welcome back.'),
-            backgroundColor: Color(0xFF06D6A0),
+          SnackBar(
+            content: Text(context.tr('auth.login.google_success')),
+            backgroundColor: const Color(0xFF06D6A0),
           ),
         );
         Navigator.pop(context);
@@ -87,7 +91,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } catch (e) {
       if (mounted) {
         _showAuthErrorDialog(
-          title: 'Google Sign-In Error',
+          title: context.tr('auth.login.google_error_title'),
           message: e.toString().replaceAll('Exception:', '').trim(),
         );
       }
@@ -101,23 +105,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Reset Password'),
+        title: Text(ctx.tr('auth.login.reset_title')),
         content: TextField(
           controller: emailCtrl,
           keyboardType: TextInputType.emailAddress,
-          decoration: const InputDecoration(
-            labelText: 'Account Email Address',
-            prefixIcon: Icon(Icons.email_outlined),
+          decoration: InputDecoration(
+            labelText: ctx.tr('auth.login.reset_email'),
+            prefixIcon: const Icon(Icons.email_outlined),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(ctx.tr('common.cancel')),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Send Reset Link'),
+            child: Text(ctx.tr('auth.login.reset_send')),
           ),
         ],
       ),
@@ -132,7 +136,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Password reset email sent to $email.'),
+            content: Text(context.tr('auth.login.reset_sent', {'email': email})),
             backgroundColor: const Color(0xFF06D6A0),
           ),
         );
@@ -143,7 +147,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to send reset email: $e'),
+            content: Text(context.tr('auth.login.reset_failed', {'error': '$e'})),
             backgroundColor: Colors.red,
           ),
         );
@@ -157,48 +161,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       case 'user-not-found':
       case 'wrong-password':
         _showAuthErrorDialog(
-          title: 'Invalid Credentials',
-          message:
-              'No account found matching this email and password.\n\n'
-              '• Double-check your email and password, or tap "Sign Up" below to create an account.',
+          title: context.tr('auth.login.err_credentials_title'),
+          message: context.tr('auth.login.err_credentials'),
         );
         break;
       case 'invalid-email':
         _showAuthErrorDialog(
-          title: 'Invalid Email',
-          message: 'Please enter a valid email address.',
+          title: context.tr('auth.login.err_email_title'),
+          message: context.tr('auth.login.err_email'),
         );
         break;
       case 'user-disabled':
         _showAuthErrorDialog(
-          title: 'Account Disabled',
-          message: 'This account has been disabled. Please contact support.',
+          title: context.tr('auth.login.err_disabled_title'),
+          message: context.tr('auth.login.err_disabled'),
         );
         break;
       case 'too-many-requests':
         _showAuthErrorDialog(
-          title: 'Too Many Attempts',
-          message:
-              'Too many unsuccessful login attempts. Please wait a moment and try again.',
+          title: context.tr('auth.login.err_too_many_title'),
+          message: context.tr('auth.login.err_too_many'),
         );
         break;
       case 'operation-not-allowed':
         _showAuthErrorDialog(
-          title: 'Sign-In Method Not Enabled',
-          message:
-              'This sign-in provider is not enabled yet in Firebase Console.\n\n'
-              'Enable Email/Password and Google under Firebase Console → Authentication → Sign-in method.',
+          title: context.tr('auth.login.err_not_enabled_title'),
+          message: context.tr('auth.login.err_not_enabled'),
         );
         break;
       case 'network-request-failed':
         _showAuthErrorDialog(
-          title: 'Connection Error',
-          message: 'Please check your internet connection and try again.',
+          title: context.tr('auth.login.err_network_title'),
+          message: context.tr('auth.login.err_network'),
         );
         break;
       default:
         _showAuthErrorDialog(
-          title: 'Sign-In Failed',
+          title: context.tr('auth.login.err_default_title'),
           message: e.message ?? e.code,
         );
     }
@@ -222,7 +221,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK'),
+            child: Text(ctx.tr('common.ok')),
           ),
         ],
       ),
@@ -235,7 +234,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Login'),
+        title: Text(context.tr('auth.login.title')),
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -279,7 +278,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
                   // Welcome Heading
                   Text(
-                    'Welcome Back!',
+                    context.tr('auth.login.welcome'),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                           fontSize: 26,
@@ -288,9 +287,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Sign in with Email/Password or Google to book trips and track reservations',
+                    context.tr('auth.login.subtitle'),
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                    style: TextStyle(color: context.textMuted, fontSize: 13),
                   ),
                   const SizedBox(height: 28),
 
@@ -299,16 +298,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     controller: _emailController,
                     enabled: !busy,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email Address',
-                      prefixIcon: Icon(Icons.email_outlined),
+                    decoration: InputDecoration(
+                      labelText: context.tr('auth.login.email'),
+                      prefixIcon: const Icon(Icons.email_outlined),
                     ),
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
-                        return 'Please enter your email';
+                        return context.tr('auth.login.email_required');
                       }
                       if (!val.contains('@')) {
-                        return 'Please enter a valid email address';
+                        return context.tr('auth.login.email_invalid');
                       }
                       return null;
                     },
@@ -321,14 +320,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     enabled: !busy,
                     obscureText: _obscurePassword,
                     decoration: InputDecoration(
-                      labelText: 'Password',
+                      labelText: context.tr('auth.login.password'),
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscurePassword
                               ? Icons.visibility_off
                               : Icons.visibility,
-                          color: Colors.grey,
+                          color: context.textFaint,
                         ),
                         onPressed: () {
                           setState(() => _obscurePassword = !_obscurePassword);
@@ -337,7 +336,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     validator: (val) {
                       if (val == null || val.isEmpty) {
-                        return 'Please enter your password';
+                        return context.tr('auth.login.password_required');
                       }
                       return null;
                     },
@@ -348,9 +347,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       onPressed: busy ? null : _handleForgotPassword,
-                      child: const Text(
-                        'Forgot Password?',
-                        style: TextStyle(fontSize: 12),
+                      child: Text(
+                        context.tr('auth.login.forgot'),
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ),
                   ),
@@ -370,20 +369,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 strokeWidth: 2.5,
                               ),
                             )
-                          : const Text(
-                              'Sign In with Email',
-                              style: TextStyle(fontSize: 16),
+                          : Text(
+                              context.tr('auth.login.sign_in_email'),
+                              style: const TextStyle(fontSize: 16),
                             ),
                     ),
                   ),
                   const SizedBox(height: 18),
 
-                  const AuthMethodDivider(text: 'OR'),
+                  const AuthMethodDivider(),
                   const SizedBox(height: 18),
 
                   // Google Sign-In Button
                   GoogleAuthButton(
-                    label: 'Continue with Google',
+                    label: context.tr('auth.login.google'),
                     isLoading: _isGoogleLoading,
                     onPressed: busy ? null : _handleGoogleSignIn,
                   ),
@@ -394,8 +393,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        "Don't have an account? ",
-                        style: TextStyle(color: Colors.grey.shade600),
+                        context.tr('auth.login.no_account'),
+                        style: TextStyle(color: context.textMuted),
                       ),
                       TextButton(
                         onPressed: busy
@@ -408,9 +407,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   ),
                                 );
                               },
-                        child: const Text(
-                          'Sign Up',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                        child: Text(
+                          context.tr('auth.login.sign_up'),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],

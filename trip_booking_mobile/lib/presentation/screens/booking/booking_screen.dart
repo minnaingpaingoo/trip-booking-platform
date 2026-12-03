@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import '../../../data/models/package_model.dart';
-import '../../../data/models/car_price_model.dart';
-import '../../../data/models/trip_date_model.dart';
-import '../../../data/models/booking_model.dart';
-import '../../../state/providers.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_colors.dart';
+import '../../../core/utils/advance_payment.dart';
 import '../../../core/utils/formatters.dart';
-import 'booking_review_screen.dart';
+import '../../../data/models/booking_model.dart';
+import '../../../data/models/car_price_model.dart';
+import '../../../data/models/home_config_model.dart';
+import '../../../data/models/hotel_model.dart';
+import '../../../data/models/package_model.dart';
+import '../../../data/models/trip_date_model.dart';
+import '../../../state/providers.dart';
+import '../../widgets/express_seat_map.dart';
 import '../auth/login_screen.dart';
+import 'booking_review_screen.dart';
 
 class BookingScreen extends ConsumerStatefulWidget {
   static const int maxTourists = 5;
@@ -23,6 +29,20 @@ class BookingScreen extends ConsumerStatefulWidget {
     final base = now ?? DateTime.now();
     final today = DateTime(base.year, base.month, base.day);
     return today.add(const Duration(days: familyTourMinLeadDays));
+  }
+
+  /// Pure pricing helper for unit testing and checkout consistency.
+  static int calculateTotalPrice({
+    required int packagePrice,
+    required int touristCount,
+    int vehiclePrice = 0,
+    int hotelExtraPricePerPerson = 0,
+  }) {
+    final base = packagePrice * touristCount;
+    final hotel = hotelExtraPricePerPerson > 0
+        ? hotelExtraPricePerPerson * touristCount
+        : 0;
+    return base + vehiclePrice + hotel;
   }
 
   final PackageModel package;
@@ -42,6 +62,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   final TextEditingController _commentController = TextEditingController();
 
   DateTime? _selectedDepartureDate;
+  int? _selectedTripDateId;
   int _touristCount = 1;
   int _selectedVehicleIndex = 0;
   int _selectedCarPrice = 0;
@@ -49,23 +70,36 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
   CarPriceModel? _carPrices;
   List<TripDateModel> _scheduledDates = [];
+  List<HotelModel> _availableHotels = [];
+  HotelModel? _selectedHotel;
+  final List<String> _selectedSeats = [];
+
   bool _isLoadingOptions = true;
   bool _isSubmitting = false;
 
-  int get _effectiveMaxTourists {
-    if (!widget.package.isFamilyTour || _carPrices == null) {
-      return BookingScreen.maxTourists;
+  int _effectiveMaxTouristsFor(TripDateModel? activeTripDate) {
+    if (widget.package.isFamilyTour && _carPrices != null) {
+      switch (_selectedVehicleIndex) {
+        case 0:
+          return BookingScreen.proboxMaxTourists;
+        case 1:
+          return BookingScreen.hiaceMaxTourists;
+        case 2:
+          return BookingScreen.coachMaxTourists;
+        default:
+          return BookingScreen.proboxMaxTourists;
+      }
     }
-    switch (_selectedVehicleIndex) {
-      case 0:
-        return BookingScreen.proboxMaxTourists;
-      case 1:
-        return BookingScreen.hiaceMaxTourists;
-      case 2:
-        return BookingScreen.coachMaxTourists;
-      default:
-        return BookingScreen.proboxMaxTourists;
+    if (!widget.package.isFamilyTour &&
+        activeTripDate != null &&
+        activeTripDate.hasExpressSeatMap) {
+      final avail = activeTripDate.availableSeatCount;
+      if (avail <= 0) return 0;
+      return avail < BookingScreen.maxTourists
+          ? avail
+          : BookingScreen.maxTourists;
     }
+    return BookingScreen.maxTourists;
   }
 
   @override
@@ -84,14 +118,17 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   Future<void> _loadOptions() async {
     final pkgRepo = ref.read(packageRepositoryProvider);
 
+    final hotelsFuture = pkgRepo.getHotelsForPackage(widget.package);
+
     if (widget.package.isFamilyTour) {
       _carPrices = await pkgRepo.getCarPrice(widget.package.id);
       if (_carPrices != null) {
         _selectedVehicleIndex = 0;
         _selectedCarPrice = _carPrices!.car1Price;
         _selectedCarName = 'Probox / Sedan';
-        if (_touristCount > _effectiveMaxTourists) {
-          _touristCount = _effectiveMaxTourists;
+        final maxPax = _effectiveMaxTouristsFor(null);
+        if (_touristCount > maxPax) {
+          _touristCount = maxPax;
         }
       }
       // Family tours require at least 3 days advance notice (Today + 3 days)
@@ -99,10 +136,18 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     } else {
       _scheduledDates = await pkgRepo.getTripDates(widget.package.id);
       if (_scheduledDates.isNotEmpty) {
-        _selectedDepartureDate = DateTime.tryParse(
-          _scheduledDates.first.departureDate,
+        final preferred = _scheduledDates.firstWhere(
+          (d) => !d.hasExpressSeatMap || d.availableSeatCount > 0,
+          orElse: () => _scheduledDates.first,
         );
+        _selectedTripDateId = preferred.id;
+        _selectedDepartureDate = DateTime.tryParse(preferred.departureDate);
       }
+    }
+
+    _availableHotels = await hotelsFuture;
+    if (_availableHotels.isNotEmpty) {
+      _selectedHotel = _availableHotels.first;
     }
 
     if (mounted) {
@@ -119,13 +164,15 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     super.dispose();
   }
 
-  int get _calculatedTotalPrice {
-    final basePrice = widget.package.price * _touristCount;
-    if (widget.package.isFamilyTour) {
-      return _selectedCarPrice + basePrice;
-    }
-    return basePrice;
-  }
+  int get _hotelTotalPrice =>
+      _selectedHotel?.totalUpgradePrice(_touristCount) ?? 0;
+
+  int get _calculatedTotalPrice => BookingScreen.calculateTotalPrice(
+    packagePrice: widget.package.price,
+    touristCount: _touristCount,
+    vehiclePrice: widget.package.isFamilyTour ? _selectedCarPrice : 0,
+    hotelExtraPricePerPerson: _selectedHotel?.extraPrice ?? 0,
+  );
 
   DateTime? get _calculatedArrivalDate {
     if (_selectedDepartureDate == null) return null;
@@ -134,26 +181,81 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     );
   }
 
-  Future<void> _submitBooking() async {
+  void _toggleExpressSeat(String seatCode, TripDateModel activeTripDate) {
+    if (!activeTripDate.isSeatAvailable(seatCode)) return;
+
+    setState(() {
+      if (_selectedSeats.contains(seatCode)) {
+        _selectedSeats.remove(seatCode);
+        return;
+      }
+
+      if (_touristCount == 1) {
+        // Convenient 1-tap switch when booking for 1 tourist
+        _selectedSeats
+          ..clear()
+          ..add(seatCode);
+        return;
+      }
+
+      if (_selectedSeats.length >= _touristCount) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('booking.seats_already_selected', {
+                'count': '$_touristCount',
+              }),
+            ),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+        return;
+      }
+
+      _selectedSeats.add(seatCode);
+      _selectedSeats.sort();
+    });
+  }
+
+  Future<void> _submitBooking(TripDateModel? activeTripDate) async {
     if (!_formKey.currentState!.validate()) return;
-    if (_touristCount < 1 || _touristCount > _effectiveMaxTourists) {
+
+    final maxAllowed = _effectiveMaxTouristsFor(activeTripDate);
+    if (maxAllowed <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.tr('booking.sold_out_snack')),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    if (_touristCount < 1 || _touristCount > maxAllowed) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             widget.package.isFamilyTour && _carPrices != null
-                ? 'Number of tourists must be between 1 and $_effectiveMaxTourists for $_selectedCarName.'
-                : 'Number of tourists must be between 1 and $_effectiveMaxTourists.',
+                ? context.tr('booking.tourists_between_vehicle', {
+                    'max': '$maxAllowed',
+                    'vehicle': _selectedCarName,
+                  })
+                : context.tr('booking.tourists_between', {
+                    'max': '$maxAllowed',
+                  }),
           ),
         ),
       );
       return;
     }
+
     if (_selectedDepartureDate == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a departure date.')),
+        SnackBar(content: Text(context.tr('booking.select_departure_snack'))),
       );
       return;
     }
+
     if (widget.package.isFamilyTour) {
       final minDate = BookingScreen.earliestFamilyDepartureDate();
       final chosenDate = DateTime(
@@ -165,8 +267,48 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Family tour departure date must be on or after ${Formatters.formatDate(minDate)}.',
+              context.tr('booking.family_min_date', {
+                'date': Formatters.formatDate(minDate),
+              }),
             ),
+          ),
+        );
+        return;
+      }
+    }
+
+    // Validate Express Seat Selection on scheduled Express departures
+    final requiresSeatSelection =
+        !widget.package.isFamilyTour &&
+        activeTripDate != null &&
+        activeTripDate.hasExpressSeatMap;
+    if (requiresSeatSelection) {
+      final validSelected = _selectedSeats
+          .where((s) => activeTripDate.isSeatAvailable(s))
+          .toList();
+      if (validSelected.length != _selectedSeats.length) {
+        setState(() {
+          _selectedSeats
+            ..clear()
+            ..addAll(validSelected);
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('booking.seat_taken')),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+      if (_selectedSeats.length != _touristCount) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              context.tr('booking.select_exact_seats', {
+                'count': '$_touristCount',
+              }),
+            ),
+            backgroundColor: Colors.orange,
           ),
         );
         return;
@@ -178,6 +320,10 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     final df = DateFormat('yyyy-MM-dd');
     final departureStr = df.format(_selectedDepartureDate!);
     final arrivalStr = df.format(_calculatedArrivalDate!);
+
+    final resolvedVehicleName = widget.package.isFamilyTour
+        ? _selectedCarName
+        : activeTripDate?.vehicleName;
 
     final bookingDraft = BookingModel(
       id: 0,
@@ -194,17 +340,37 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       arrivalDate: arrivalStr,
       bookingDate: DateTime.now().toString().substring(0, 19),
       message: _commentController.text.trim(),
-      status: 0, // Pending confirmation until reviewed and submitted
+      status: 0,
+      vehicleId: widget.package.isFamilyTour ? null : activeTripDate?.vehicleId,
+      vehicleName: resolvedVehicleName,
+      tripDateId: requiresSeatSelection ? activeTripDate.id : null,
+      selectedSeats: requiresSeatSelection
+          ? List<String>.from(_selectedSeats)
+          : const [],
+      hotelId: _selectedHotel?.id,
+      hotelName: _selectedHotel?.name,
+      hotelRoomType: _selectedHotel?.roomType,
+      hotelExtraPricePerPerson: _selectedHotel?.extraPrice ?? 0,
+      hotelPrice: _hotelTotalPrice,
     );
 
     setState(() => _isSubmitting = false);
+
+    final homeConfig =
+        ref.read(homeConfigProvider).valueOrNull ?? HomeConfigModel.defaults();
+    final advanceRule = AdvancePaymentRule.resolve(
+      package: widget.package,
+      config: homeConfig,
+      totalPrice: bookingDraft.totalPrice,
+    );
 
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => BookingReviewScreen(
           booking: bookingDraft,
-          vehicleName: widget.package.isFamilyTour ? _selectedCarName : null,
+          vehicleName: resolvedVehicleName,
+          advanceRule: advanceRule,
         ),
       ),
     );
@@ -216,7 +382,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
     if (!isAuthenticated) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Book Tour Package')),
+        appBar: AppBar(title: Text(context.tr('booking.title'))),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -226,7 +392,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 Container(
                   padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
-                    color: Colors.amber.shade50,
+                    color: context.tintBg(Colors.amber),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -236,18 +402,20 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
-                  'Login Required to Book',
+                Text(
+                  context.tr('booking.login_required_title'),
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Guest visitors cannot create reservations. Please log in or create an account to book "${widget.package.name}".',
+                  context.tr('booking.login_required_msg', {
+                    'name': widget.package.name,
+                  }),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
-                    color: Colors.grey.shade600,
+                    color: context.textMuted,
                     height: 1.5,
                   ),
                 ),
@@ -263,7 +431,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                       );
                     },
                     icon: const Icon(Icons.login),
-                    label: const Text('Log In to Continue'),
+                    label: Text(context.tr('booking.login_btn')),
                   ),
                 ),
               ],
@@ -275,8 +443,49 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
     final pkg = widget.package;
 
+    // Live scheduled trip dates & active Express departure stream
+    final liveDates = !pkg.isFamilyTour
+        ? (ref.watch(tripDatesByPackageProvider(pkg.id)).valueOrNull ??
+              _scheduledDates)
+        : const <TripDateModel>[];
+
+    TripDateModel? activeTripDate;
+    if (!pkg.isFamilyTour && liveDates.isNotEmpty) {
+      activeTripDate = liveDates.firstWhere(
+        (d) => d.id == _selectedTripDateId,
+        orElse: () => liveDates.first,
+      );
+      final streamedSingle = ref
+          .watch(tripDateStreamProvider(activeTripDate.id))
+          .valueOrNull;
+      if (streamedSingle != null) {
+        activeTripDate = streamedSingle;
+      }
+    }
+
+    final effectiveMaxTourists = _effectiveMaxTouristsFor(activeTripDate);
+    final showExpressSeats =
+        !pkg.isFamilyTour &&
+        activeTripDate != null &&
+        activeTripDate.hasExpressSeatMap;
+
+    // Filter out any seat that became occupied live while viewing
+    final liveSelectedSeats = showExpressSeats
+        ? _selectedSeats
+              .where((s) => activeTripDate!.isSeatAvailable(s))
+              .toList()
+        : const <String>[];
+
+    // Step numbering stays clean and sequential regardless of optional sections
+    int sectionNo = 1;
+    final scheduleSectionNo = sectionNo++;
+    final touristsSectionNo = sectionNo++;
+    final seatSectionNo = showExpressSeats ? sectionNo++ : 0;
+    final hotelSectionNo = _availableHotels.isNotEmpty ? sectionNo++ : 0;
+    final contactSectionNo = sectionNo++;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Book Tour Package')),
+      appBar: AppBar(title: Text(context.tr('booking.title'))),
       body: _isLoadingOptions
           ? const Center(child: CircularProgressIndicator())
           : SingleChildScrollView(
@@ -291,7 +500,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                       children: [
                         // Package Summary Card
                         Card(
-                          color: Colors.blue.shade50,
+                          color: context.tintBg(Colors.blue),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -319,9 +528,14 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${pkg.noOfDays} Days • ${Formatters.formatCurrency(pkg.price)} per person',
+                                        context.tr('booking.package_summary', {
+                                          'days': '${pkg.noOfDays}',
+                                          'price': Formatters.formatCurrency(
+                                            pkg.price,
+                                          ),
+                                        }),
                                         style: TextStyle(
-                                          color: Colors.grey.shade700,
+                                          color: context.textMuted,
                                           fontSize: 13,
                                         ),
                                       ),
@@ -334,20 +548,21 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                         ),
                         const SizedBox(height: 20),
 
-                        // Section 1: Dates & Vehicle
+                        // Section 1: Schedule & Transport
                         Text(
-                          '1. Schedule & Transport',
+                          context.tr('booking.section_schedule', {
+                            'n': '$scheduleSectionNo',
+                          }),
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 12),
 
-                        // Family Tour: Custom Date Picker (Today + 3 days minimum)
                         if (pkg.isFamilyTour) ...[
                           Material(
-                            color: Colors.white,
+                            color: context.surfaceColor,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
-                              side: BorderSide(color: Colors.grey.shade300),
+                              side: BorderSide(color: context.borderColor),
                             ),
                             clipBehavior: Clip.antiAlias,
                             child: ListTile(
@@ -355,7 +570,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                 Icons.calendar_today,
                                 color: AppTheme.primary,
                               ),
-                              title: const Text('Select Departure Date'),
+                              title: Text(
+                                context.tr('booking.select_departure_date'),
+                              ),
                               subtitle: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -364,16 +581,19 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                         ? Formatters.formatDate(
                                             _selectedDepartureDate,
                                           )
-                                        : 'Tap to choose date',
+                                        : context.tr('booking.tap_choose_date'),
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                   Text(
-                                    'Earliest available: Today + ${BookingScreen.familyTourMinLeadDays} days',
+                                    context.tr('booking.earliest_available', {
+                                      'days':
+                                          '${BookingScreen.familyTourMinLeadDays}',
+                                    }),
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: Colors.grey.shade600,
+                                      color: context.textMuted,
                                     ),
                                   ),
                                 ],
@@ -411,9 +631,8 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                           ),
                           const SizedBox(height: 16),
 
-                          // Vehicle Selection
-                          const Text(
-                            'Choose Vehicle for Family Tour:',
+                          Text(
+                            context.tr('booking.choose_vehicle'),
                             style: TextStyle(
                               fontWeight: FontWeight.w600,
                               fontSize: 14,
@@ -446,38 +665,63 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                             ),
                           ],
                         ] else ...[
-                          // Regular Tour: Dropdown of scheduled fixed dates
-                          DropdownButtonFormField<String>(
-                            initialValue: _selectedDepartureDate != null
-                                ? DateFormat(
-                                    'yyyy-MM-dd',
-                                  ).format(_selectedDepartureDate!)
+                          // Scheduled Tour Departure Date Dropdown (with Express Seat Availability!)
+                          DropdownButtonFormField<int>(
+                            initialValue:
+                                liveDates.any((d) => d.id == activeTripDate?.id)
+                                ? activeTripDate?.id
                                 : null,
-                            decoration: const InputDecoration(
-                              labelText: 'Available Departure Date',
-                              prefixIcon: Icon(
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: context.tr(
+                                'booking.available_departure_date',
+                              ),
+                              prefixIcon: const Icon(
                                 Icons.event_available,
                                 color: AppTheme.primary,
                               ),
                             ),
-                            items: _scheduledDates.map((d) {
-                              return DropdownMenuItem<String>(
-                                value: d.departureDate,
+                            items: liveDates.map((d) {
+                              final dateLabel = Formatters.formatDateString(
+                                d.departureDate,
+                              );
+                              final seatInfo = d.hasExpressSeatMap
+                                  ? (d.availableSeatCount > 0
+                                        ? context.tr('booking.seats_left', {
+                                            'avail': '${d.availableSeatCount}',
+                                            'total': '${d.totalBookableSeats}',
+                                          })
+                                        : context.tr('booking.sold_out_suffix'))
+                                  : '';
+                              return DropdownMenuItem<int>(
+                                value: d.id,
                                 child: Text(
-                                  Formatters.formatDateString(d.departureDate),
+                                  '$dateLabel$seatInfo',
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               );
                             }).toList(),
                             onChanged: (val) {
-                              if (val != null) {
-                                setState(
-                                  () => _selectedDepartureDate =
-                                      DateTime.tryParse(val),
+                              if (val == null) return;
+                              final pickedDate = liveDates.firstWhere(
+                                (d) => d.id == val,
+                              );
+                              setState(() {
+                                _selectedTripDateId = pickedDate.id;
+                                _selectedDepartureDate = DateTime.tryParse(
+                                  pickedDate.departureDate,
                                 );
-                              }
+                                _selectedSeats.clear();
+                                final newMax = _effectiveMaxTouristsFor(
+                                  pickedDate,
+                                );
+                                if (newMax > 0 && _touristCount > newMax) {
+                                  _touristCount = newMax;
+                                }
+                              });
                             },
                             validator: (val) => val == null
-                                ? 'Please select a departure date'
+                                ? context.tr('booking.validate_departure_date')
                                 : null,
                           ),
                         ],
@@ -490,9 +734,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.green.shade50,
+                              color: context.tintBg(Colors.green),
                               borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.green.shade200),
+                              border: Border.all(
+                                color: context.tintBorder(Colors.green),
+                              ),
                             ),
                             child: Row(
                               children: [
@@ -502,11 +748,17 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                   color: Color(0xFF028A66),
                                 ),
                                 const SizedBox(width: 8),
-                                Text(
-                                  'Return Date: ${Formatters.formatDate(_calculatedArrivalDate)}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF028A66),
+                                Expanded(
+                                  child: Text(
+                                    context.tr('booking.return_date', {
+                                      'date': Formatters.formatDate(
+                                        _calculatedArrivalDate,
+                                      ),
+                                    }),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF028A66),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -517,7 +769,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
                         // Section 2: Number of Tourists
                         Text(
-                          '2. Tourists',
+                          context.tr('booking.section_tourists', {
+                            'n': '$touristsSectionNo',
+                          }),
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 10),
@@ -527,9 +781,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                             vertical: 8,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: context.surfaceColor,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.grey.shade300),
+                            border: Border.all(color: context.borderColor),
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -538,20 +792,41 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Text(
-                                      'Number of Tourists:',
+                                    Text(
+                                      context.tr('booking.number_of_tourists'),
                                       style: TextStyle(
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      pkg.isFamilyTour && _carPrices != null
-                                          ? '1–$_effectiveMaxTourists persons ($_selectedCarName)'
-                                          : 'Maximum $_effectiveMaxTourists persons per booking',
+                                      effectiveMaxTourists <= 0
+                                          ? context.tr(
+                                              'booking.no_seats_left_date',
+                                            )
+                                          : (pkg.isFamilyTour &&
+                                                    _carPrices != null
+                                                ? context.tr(
+                                                    'booking.persons_range',
+                                                    {
+                                                      'max':
+                                                          '$effectiveMaxTourists',
+                                                      'vehicle':
+                                                          _selectedCarName,
+                                                    },
+                                                  )
+                                                : context.tr(
+                                                    'booking.max_persons',
+                                                    {
+                                                      'max':
+                                                          '$effectiveMaxTourists',
+                                                    },
+                                                  )),
                                       style: TextStyle(
                                         fontSize: 11,
-                                        color: Colors.grey.shade600,
+                                        color: effectiveMaxTourists <= 0
+                                            ? Colors.red
+                                            : context.textMuted,
                                       ),
                                     ),
                                   ],
@@ -563,9 +838,19 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                     icon: const Icon(
                                       Icons.remove_circle_outline,
                                     ),
-                                    tooltip: 'Decrease tourists',
+                                    tooltip: context.tr(
+                                      'booking.decrease_tourists',
+                                    ),
                                     onPressed: _touristCount > 1
-                                        ? () => setState(() => _touristCount--)
+                                        ? () {
+                                            setState(() {
+                                              _touristCount--;
+                                              while (_selectedSeats.length >
+                                                  _touristCount) {
+                                                _selectedSeats.removeLast();
+                                              }
+                                            });
+                                          }
                                         : null,
                                   ),
                                   Text(
@@ -579,16 +864,21 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                     icon: Icon(
                                       Icons.add_circle_outline,
                                       color:
-                                          _touristCount < _effectiveMaxTourists
+                                          _touristCount < effectiveMaxTourists
                                           ? AppTheme.primary
-                                          : Colors.grey.shade400,
+                                          : context.textFaint,
                                     ),
                                     tooltip:
-                                        _touristCount < _effectiveMaxTourists
-                                        ? 'Increase tourists'
-                                        : 'Maximum $_effectiveMaxTourists tourists allowed',
+                                        _touristCount < effectiveMaxTourists
+                                        ? context.tr(
+                                            'booking.increase_tourists',
+                                          )
+                                        : context.tr(
+                                            'booking.max_tourists_allowed',
+                                            {'max': '$effectiveMaxTourists'},
+                                          ),
                                     onPressed:
-                                        _touristCount < _effectiveMaxTourists
+                                        _touristCount < effectiveMaxTourists
                                         ? () => setState(() => _touristCount++)
                                         : null,
                                   ),
@@ -598,55 +888,120 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                           ),
                         ),
 
+                        // Section 3 (Optional): Interactive Express Coach Seat Selection
+                        if (showExpressSeats) ...[
+                          const SizedBox(height: 24),
+                          Text(
+                            context.tr('booking.section_seats', {
+                              'n': '$seatSectionNo',
+                            }),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            context.tr('booking.seat_instruction', {
+                              'count': '$_touristCount',
+                              'vehicle':
+                                  activeTripDate.vehicleName ??
+                                  context.tr('booking.express_coach'),
+                            }),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: context.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ExpressSeatMap(
+                            seatLayout: activeTripDate.seatLayout ?? '2+1',
+                            seatRows: activeTripDate.seatRows ?? 0,
+                            hasBackRowBench: activeTripDate.hasBackRowBench,
+                            bookedSeats: activeTripDate.bookedSeats,
+                            blockedSeats: activeTripDate.blockedSeats,
+                            selectedSeats: liveSelectedSeats,
+                            maxSelectable: _touristCount,
+                            vehicleTitle: activeTripDate.vehicleName,
+                            onToggleSeat: (seatCode) =>
+                                _toggleExpressSeat(seatCode, activeTripDate!),
+                          ),
+                        ],
+
+                        // Section 4 (Optional): Partner Hotel Choice
+                        if (_availableHotels.isNotEmpty) ...[
+                          const SizedBox(height: 24),
+                          Text(
+                            context.tr('booking.section_hotel', {
+                              'n': '$hotelSectionNo',
+                            }),
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            context.tr('booking.hotel_intro'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: context.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ..._availableHotels.map(
+                            (hotel) => Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: _buildHotelOptionCard(hotel),
+                            ),
+                          ),
+                        ],
+
                         const SizedBox(height: 24),
 
-                        // Section 3: Contact Details
+                        // Contact Details
                         Text(
-                          '3. Tourist Information',
+                          context.tr('booking.section_contact', {
+                            'n': '$contactSectionNo',
+                          }),
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _nameController,
-                          decoration: const InputDecoration(
-                            labelText: 'Full Name',
-                            prefixIcon: Icon(Icons.person),
+                          decoration: InputDecoration(
+                            labelText: context.tr('booking.full_name'),
+                            prefixIcon: const Icon(Icons.person),
                           ),
                           validator: (val) => val == null || val.isEmpty
-                              ? 'Please enter your name'
+                              ? context.tr('booking.name_required')
                               : null,
                         ),
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _phoneController,
                           keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(
-                            labelText: 'Phone Number',
-                            prefixIcon: Icon(Icons.phone),
+                          decoration: InputDecoration(
+                            labelText: context.tr('booking.phone_number'),
+                            prefixIcon: const Icon(Icons.phone),
                           ),
                           validator: (val) => val == null || val.isEmpty
-                              ? 'Please enter your phone number'
+                              ? context.tr('booking.phone_required')
                               : null,
                         ),
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _emailController,
                           keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'Email Address',
-                            prefixIcon: Icon(Icons.email),
+                          decoration: InputDecoration(
+                            labelText: context.tr('booking.email_address'),
+                            prefixIcon: const Icon(Icons.email),
                           ),
                           validator: (val) => val == null || val.isEmpty
-                              ? 'Please enter your email'
+                              ? context.tr('booking.email_required')
                               : null,
                         ),
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _commentController,
                           maxLines: 2,
-                          decoration: const InputDecoration(
-                            labelText: 'Special Requests / Comments (Optional)',
-                            prefixIcon: Icon(Icons.comment),
+                          decoration: InputDecoration(
+                            labelText: context.tr('booking.comments_optional'),
+                            prefixIcon: const Icon(Icons.comment),
                           ),
                         ),
 
@@ -656,9 +1011,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: context.surfaceColor,
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.grey.shade200),
+                            border: Border.all(color: context.borderColor),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withAlpha(10),
@@ -673,7 +1028,12 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      '${Formatters.formatCurrency(pkg.price)} × $_touristCount Tourist(s)',
+                                      context.tr('booking.price_x_tourists', {
+                                        'price': Formatters.formatCurrency(
+                                          pkg.price,
+                                        ),
+                                        'count': '$_touristCount',
+                                      }),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -697,7 +1057,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        'Vehicle: $_selectedCarName',
+                                        context.tr('booking.vehicle_row', {
+                                          'name': _selectedCarName,
+                                        }),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                       ),
@@ -715,13 +1077,78 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                                   ],
                                 ),
                               ],
+                              if (showExpressSeats) ...[
+                                const SizedBox(height: 6),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        context
+                                            .tr('booking.express_seats_row', {
+                                              'vehicle':
+                                                  activeTripDate.vehicleName ??
+                                                  context.tr('booking.coach'),
+                                            }),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      liveSelectedSeats.isEmpty
+                                          ? context.tr('booking.not_selected')
+                                          : liveSelectedSeats.join(', '),
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color:
+                                            liveSelectedSeats.length ==
+                                                _touristCount
+                                            ? AppTheme.primary
+                                            : Colors.orange.shade800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              if (_selectedHotel != null) ...[
+                                const SizedBox(height: 6),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        context.tr('booking.hotel_row', {
+                                          'name': _selectedHotel!.name,
+                                        }),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      _hotelTotalPrice == 0
+                                          ? context.tr('booking.included')
+                                          : '+${Formatters.formatCurrency(_hotelTotalPrice)}',
+                                      textAlign: TextAlign.right,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        color: _hotelTotalPrice == 0
+                                            ? const Color(0xFF028A66)
+                                            : context.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                               const Divider(height: 20),
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  const Text(
-                                    'Total Amount',
+                                  Text(
+                                    context.tr('booking.total_amount'),
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 16,
@@ -757,14 +1184,16 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                           width: double.infinity,
                           height: 52,
                           child: ElevatedButton(
-                            onPressed: _isSubmitting ? null : _submitBooking,
+                            onPressed: _isSubmitting
+                                ? null
+                                : () => _submitBooking(activeTripDate),
                             child: _isSubmitting
                                 ? const CircularProgressIndicator(
                                     color: Colors.white,
                                   )
-                                : const Text(
-                                    'Review & Payment',
-                                    style: TextStyle(fontSize: 16),
+                                : Text(
+                                    context.tr('booking.review_payment'),
+                                    style: const TextStyle(fontSize: 16),
                                   ),
                           ),
                         ),
@@ -778,6 +1207,311 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     );
   }
 
+  Widget _buildHotelOptionCard(HotelModel hotel) {
+    final isSelected = _selectedHotel?.id == hotel.id;
+    final imageUrl = hotel.pictureUrl;
+    final upgradePerPerson = hotel.extraPrice;
+
+    return Material(
+      color: isSelected ? AppTheme.primary.withAlpha(14) : context.surfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: isSelected ? AppTheme.primary : context.borderColor,
+          width: isSelected ? 2 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => setState(() => _selectedHotel = hotel),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Thumbnail
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: 74,
+                  height: 74,
+                  color: context.subtleFill,
+                  child: imageUrl != null && imageUrl.isNotEmpty
+                      ? Image.network(
+                          imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Icon(
+                            Icons.hotel_rounded,
+                            color: AppTheme.primary,
+                            size: 28,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.hotel_rounded,
+                          color: AppTheme.primary,
+                          size: 28,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 12),
+
+              // Hotel Info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            hotel.name,
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                              color: context.textPrimary,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        if (isSelected)
+                          const Icon(
+                            Icons.check_circle,
+                            color: AppTheme.primary,
+                            size: 20,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        ...List.generate(
+                          hotel.starRating,
+                          (_) => const Icon(
+                            Icons.star_rounded,
+                            size: 13,
+                            color: Colors.amber,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            hotel.location,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: context.textMuted,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      hotel.roomType,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.textPrimary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: hotel.isIncluded
+                                ? context.tintBg(Colors.green)
+                                : AppTheme.primary.withAlpha(20),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            hotel.isIncluded
+                                ? context.tr('booking.included_zero')
+                                : context.tr('booking.per_person_fee', {
+                                    'price': Formatters.formatCurrency(
+                                      upgradePerPerson,
+                                    ),
+                                  }),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: hotel.isIncluded
+                                  ? const Color(0xFF028A66)
+                                  : AppTheme.primary,
+                            ),
+                          ),
+                        ),
+                        InkWell(
+                          onTap: () => _showHotelDetailsSheet(hotel),
+                          child: Text(
+                            context.tr('booking.view_details'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppTheme.primary,
+                              fontWeight: FontWeight.w600,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showHotelDetailsSheet(HotelModel hotel) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: context.borderColor,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (hotel.allPictures.isNotEmpty) ...[
+                SizedBox(
+                  height: 180,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: hotel.allPictures.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, idx) => ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        hotel.allPictures[idx],
+                        width: 280,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              Text(
+                hotel.name,
+                style: const TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  ...List.generate(
+                    hotel.starRating,
+                    (_) => const Icon(
+                      Icons.star_rounded,
+                      size: 16,
+                      color: Colors.amber,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      hotel.location,
+                      style: TextStyle(color: context.textMuted),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                context.tr('booking.room_type', {'type': hotel.roomType}),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                hotel.isIncluded
+                    ? context.tr('booking.hotel_included_detail')
+                    : context.tr('booking.hotel_upgrade_fee', {
+                        'price': Formatters.formatCurrency(hotel.extraPrice),
+                      }),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: hotel.isIncluded
+                      ? const Color(0xFF028A66)
+                      : AppTheme.primary,
+                ),
+              ),
+              if (hotel.amenities.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: hotel.amenities
+                      .map(
+                        (a) => Chip(
+                          label: Text(a, style: const TextStyle(fontSize: 11)),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+              if (hotel.description.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  hotel.description,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: context.textPrimary,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () {
+                    setState(() => _selectedHotel = hotel);
+                    Navigator.pop(ctx);
+                  },
+                  child: Text(context.tr('booking.select_this_hotel')),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCarOption({
     required int vehicleIndex,
     required String name,
@@ -787,79 +1521,84 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   }) {
     final isSelected = _selectedVehicleIndex == vehicleIndex;
 
-    return InkWell(
-      onTap: () {
-        final wasAdjusted = _touristCount > maxCapacity;
-        setState(() {
-          _selectedVehicleIndex = vehicleIndex;
-          _selectedCarPrice = price;
-          _selectedCarName = name;
-          if (_touristCount > maxCapacity) {
-            _touristCount = maxCapacity;
-          }
-        });
-        if (wasAdjusted && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Tourist count adjusted to $maxCapacity (max for $name).',
-              ),
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
-      },
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? Colors.blue.shade50 : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isSelected ? AppTheme.primary : Colors.grey.shade300,
-            width: isSelected ? 2 : 1,
-          ),
+    return Material(
+      color: isSelected ? AppTheme.primary.withAlpha(20) : context.surfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: isSelected ? AppTheme.primary : context.borderColor,
+          width: isSelected ? 2 : 1,
         ),
-        child: Row(
-          children: [
-            Icon(icon, color: isSelected ? AppTheme.primary : Colors.grey),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                  Text(
-                    '1–$maxCapacity Tourists',
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-                  ),
-                ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          final wasAdjusted = _touristCount > maxCapacity;
+          setState(() {
+            _selectedVehicleIndex = vehicleIndex;
+            _selectedCarPrice = price;
+            _selectedCarName = name;
+            if (_touristCount > maxCapacity) {
+              _touristCount = maxCapacity;
+            }
+          });
+          if (wasAdjusted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  context.tr('booking.count_adjusted', {
+                    'max': '$maxCapacity',
+                    'name': name,
+                  }),
+                ),
+                duration: const Duration(seconds: 2),
               ),
-            ),
-            const SizedBox(width: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 130),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerRight,
+            );
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                color: isSelected ? AppTheme.primary : context.textMuted,
+                size: 28,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      context.tr('booking.max_capacity', {'n': '$maxCapacity'}),
+                      style: TextStyle(fontSize: 12, color: context.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
                 child: Text(
                   Formatters.formatCurrency(price),
+                  textAlign: TextAlign.right,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: isSelected ? AppTheme.primary : Colors.grey.shade800,
+                    color: isSelected ? AppTheme.primary : context.textPrimary,
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

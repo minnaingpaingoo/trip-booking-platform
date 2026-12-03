@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/l10n/app_strings.dart';
+import '../../core/theme/theme_colors.dart';
 
 /// Polished Google Sign-In / Sign-Up button with a vector Google "G" emblem.
 class GoogleAuthButton extends StatelessWidget {
@@ -21,9 +23,9 @@ class GoogleAuthButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          backgroundColor: Colors.white,
-          foregroundColor: const Color(0xFF1F1F1F),
-          side: BorderSide(color: Colors.grey.shade300, width: 1.2),
+          backgroundColor: context.surfaceColor,
+          foregroundColor: context.textPrimary,
+          side: BorderSide(color: context.borderColor, width: 1.2),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
@@ -47,10 +49,10 @@ class GoogleAuthButton extends StatelessWidget {
                   const SizedBox(width: 12),
                   Text(
                     label,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFF1F1F1F),
+                      color: context.textPrimary,
                     ),
                   ),
                 ],
@@ -62,28 +64,29 @@ class GoogleAuthButton extends StatelessWidget {
 
 /// Horizontal divider with centered label (e.g. "OR").
 class AuthMethodDivider extends StatelessWidget {
-  final String text;
+  /// Optional label; defaults to the localized "OR".
+  final String? text;
 
-  const AuthMethodDivider({super.key, this.text = 'OR'});
+  const AuthMethodDivider({super.key, this.text});
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Expanded(child: Divider(color: Colors.grey.shade300, thickness: 1)),
+        Expanded(child: Divider(color: context.borderColor, thickness: 1)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Text(
-            text,
+            text ?? context.tr('auth.or'),
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.grey.shade500,
+              color: context.textFaint,
               letterSpacing: 0.8,
             ),
           ),
         ),
-        Expanded(child: Divider(color: Colors.grey.shade300, thickness: 1)),
+        Expanded(child: Divider(color: context.borderColor, thickness: 1)),
       ],
     );
   }

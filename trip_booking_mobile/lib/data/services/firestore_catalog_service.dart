@@ -5,16 +5,20 @@ import '../models/advertisement_model.dart';
 import '../models/car_price_model.dart';
 import '../models/category_model.dart';
 import '../models/home_config_model.dart';
+import '../models/hotel_model.dart';
 import '../models/package_model.dart';
 import '../models/subcategory_model.dart';
 import '../models/trip_date_model.dart';
+import '../models/vehicle_model.dart';
 
 /// Cloud Firestore service for the entire tourist catalog:
 /// - `categories`
 /// - `subcategories`
 /// - `packages` (all packages, by subcategory, and `is_popular == true`)
 /// - `car_prices`
-/// - `trip_dates`
+/// - `vehicles` (fleet master list & express seat layouts)
+/// - `hotels` (partner hotels directory)
+/// - `trip_dates` (scheduled departures & live express seat locks)
 /// - `advertisements` (Our Sponsors & Partners)
 ///
 /// Also handles Admin CRUD synchronization so updates from the Admin Portal
@@ -24,6 +28,8 @@ class FirestoreCatalogService {
   static const String subcategoriesCollection = 'subcategories';
   static const String packagesCollection = 'packages';
   static const String carPricesCollection = 'car_prices';
+  static const String vehiclesCollection = 'vehicles';
+  static const String hotelsCollection = 'hotels';
   static const String tripDatesCollection = 'trip_dates';
   static const String advertisementsCollection = 'advertisements';
   static const String appSettingsCollection = 'app_settings';
@@ -358,6 +364,126 @@ class FirestoreCatalogService {
     debugPrint('[FirestoreCatalogService] Deleted trip_date #$id');
   }
 
+  /// Real-time stream of scheduled trip dates for [packageId].
+  Stream<List<TripDateModel>> watchTripDates(int packageId) {
+    return _db
+        .collection(tripDatesCollection)
+        .where('package_id', isEqualTo: packageId)
+        .snapshots()
+        .map((snapshot) {
+      final list = snapshot.docs
+          .map((doc) => TripDateModel.fromJson(doc.data(), docId: doc.id))
+          .toList();
+      list.sort((a, b) => a.departureDate.compareTo(b.departureDate));
+      return list;
+    });
+  }
+
+  /// Real-time stream of a single scheduled trip date (for live Express seat map).
+  Stream<TripDateModel?> watchTripDate(int tripDateId) {
+    return _db
+        .collection(tripDatesCollection)
+        .doc(tripDateId.toString())
+        .snapshots()
+        .map((snap) {
+      if (!snap.exists || snap.data() == null) return null;
+      return TripDateModel.fromJson(snap.data()!, docId: snap.id);
+    });
+  }
+
+  /// Admin: Toggle manual guide/maintenance block for [seatCode] on [tripDateId].
+  Future<void> toggleTripDateBlockedSeat({
+    required int tripDateId,
+    required String seatCode,
+    required bool blocked,
+  }) async {
+    if (!isAvailable) return;
+    final ref = _db.collection(tripDatesCollection).doc(tripDateId.toString());
+    await _db.runTransaction((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists || snap.data() == null) return;
+      final current = TripDateModel.fromJson(snap.data()!, docId: snap.id);
+      if (current.isSeatBooked(seatCode)) return;
+      final updatedBlocked = List<String>.from(current.blockedSeats);
+      if (blocked) {
+        if (!updatedBlocked.contains(seatCode)) updatedBlocked.add(seatCode);
+      } else {
+        updatedBlocked.remove(seatCode);
+      }
+      tx.set(ref, {'blocked_seats': updatedBlocked}, SetOptions(merge: true));
+    });
+  }
+
+  // =========================================================================
+  // Vehicles (Master Fleet & Express Seat Layouts)
+  // =========================================================================
+
+  Future<List<VehicleModel>> getVehicles() async {
+    if (!isAvailable) return const [];
+    final snapshot = await _db.collection(vehiclesCollection).get();
+    return _mapVehicles(snapshot.docs);
+  }
+
+  Stream<List<VehicleModel>> watchVehicles() {
+    return _db
+        .collection(vehiclesCollection)
+        .snapshots()
+        .where((snap) => snap.docs.isNotEmpty || !snap.metadata.isFromCache)
+        .map((snapshot) => _mapVehicles(snapshot.docs));
+  }
+
+  Future<void> upsertVehicle(VehicleModel vehicle) async {
+    if (!isAvailable) return;
+    await _db
+        .collection(vehiclesCollection)
+        .doc(vehicle.id.toString())
+        .set(vehicle.toJson(), SetOptions(merge: true));
+    debugPrint(
+      '[FirestoreCatalogService] Synced vehicle #${vehicle.id} (${vehicle.name})',
+    );
+  }
+
+  Future<void> deleteVehicle(int id) async {
+    if (!isAvailable) return;
+    await _db.collection(vehiclesCollection).doc(id.toString()).delete();
+    debugPrint('[FirestoreCatalogService] Deleted vehicle #$id');
+  }
+
+  // =========================================================================
+  // Hotels (Partner Hotels Directory)
+  // =========================================================================
+
+  Future<List<HotelModel>> getHotels() async {
+    if (!isAvailable) return const [];
+    final snapshot = await _db.collection(hotelsCollection).get();
+    return _mapHotels(snapshot.docs);
+  }
+
+  Stream<List<HotelModel>> watchHotels() {
+    return _db
+        .collection(hotelsCollection)
+        .snapshots()
+        .where((snap) => snap.docs.isNotEmpty || !snap.metadata.isFromCache)
+        .map((snapshot) => _mapHotels(snapshot.docs));
+  }
+
+  Future<void> upsertHotel(HotelModel hotel) async {
+    if (!isAvailable) return;
+    await _db
+        .collection(hotelsCollection)
+        .doc(hotel.id.toString())
+        .set(hotel.toJson(), SetOptions(merge: true));
+    debugPrint(
+      '[FirestoreCatalogService] Synced hotel #${hotel.id} (${hotel.name})',
+    );
+  }
+
+  Future<void> deleteHotel(int id) async {
+    if (!isAvailable) return;
+    await _db.collection(hotelsCollection).doc(id.toString()).delete();
+    debugPrint('[FirestoreCatalogService] Deleted hotel #$id');
+  }
+
   // =========================================================================
   // Sponsors / Advertisements
   // =========================================================================
@@ -487,6 +613,30 @@ class FirestoreCatalogService {
         .map((doc) => AdvertisementModel.fromJson(doc.data(), docId: doc.id))
         .toList();
     list.sort((a, b) => a.id.compareTo(b.id));
+    return list;
+  }
+
+  static List<VehicleModel> _mapVehicles(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    final list = docs
+        .map((doc) => VehicleModel.fromJson(doc.data(), docId: doc.id))
+        .toList();
+    list.sort((a, b) => a.id.compareTo(b.id));
+    return list;
+  }
+
+  static List<HotelModel> _mapHotels(
+    List<QueryDocumentSnapshot<Map<String, dynamic>>> docs,
+  ) {
+    final list = docs
+        .map((doc) => HotelModel.fromJson(doc.data(), docId: doc.id))
+        .toList();
+    list.sort((a, b) {
+      final priceCmp = a.extraPrice.compareTo(b.extraPrice);
+      if (priceCmp != 0) return priceCmp;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
     return list;
   }
 }

@@ -9,6 +9,8 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../data/models/package_model.dart';
 import '../../../../data/models/category_model.dart';
 import '../../../../data/models/subcategory_model.dart';
+import '../../../../data/models/hotel_model.dart';
+import '../../../../data/models/vehicle_model.dart';
 import '../../catalog/package_detail_screen.dart';
 
 class AdminPackagesView extends ConsumerStatefulWidget {
@@ -423,6 +425,9 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final priceCtrl = TextEditingController(text: existing != null ? existing.price.toString() : '');
     final daysCtrl = TextEditingController(text: existing != null ? existing.noOfDays.toString() : '3');
+    final advanceCtrl = TextEditingController(
+      text: existing?.advanceAmount?.toString() ?? '',
+    );
     final detailCtrl = TextEditingController(text: existing?.detail ?? '');
 
     // 3 Image controllers
@@ -455,6 +460,16 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
     bool isUploading = false;
     bool showManualUrl = false;
     bool isPopular = existing?.isPopular ?? false;
+
+    final allHotels = ref.read(adminHotelsProvider).asData?.value ?? <HotelModel>[];
+    final allVehicles =
+        ref.read(adminVehiclesProvider).asData?.value ?? <VehicleModel>[];
+    final expressVehicles = allVehicles
+        .where((v) => v.isActive && v.supportsSeatSelection)
+        .toList();
+    final selectedHotelIds = Set<int>.from(existing?.hotelIds ?? const <int>[]);
+    int? defaultHotelId = existing?.defaultHotelId;
+    int? defaultVehicleId = existing?.defaultVehicleId;
 
     showDialog(
       context: context,
@@ -696,6 +711,19 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                         ],
                       ),
                     ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: advanceCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Advance Deposit (MMK) - optional',
+                        hintText: 'Empty = use global, 0 = no advance',
+                        helperText:
+                            'Fixed deposit for this package. Leave empty to use the global setting, or 0 to disable advance payment.',
+                        helperMaxLines: 3,
+                        prefixIcon: Icon(Icons.savings_outlined),
+                      ),
+                    ),
                     const SizedBox(height: 16),
 
                     // 3 Photos Section
@@ -998,6 +1026,162 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                         ),
                       ),
                     ],
+                    const SizedBox(height: 14),
+                    // Partner Hotels & Default Express Vehicle
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.blue.shade50.withAlpha(110),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.blue.shade100),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.hotel_outlined,
+                                  size: 17, color: AppTheme.primary),
+                              SizedBox(width: 6),
+                              Text(
+                                'Partner Hotels (User Selectable)',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.primaryDark,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Choose hotels tourists can select for this tour (leave empty to auto-match destination hotels).',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey.shade700,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (allHotels.isEmpty)
+                            Text(
+                              'No partner hotels created yet. Add hotels in the "Hotels" sidebar tab.',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: Colors.orange.shade800,
+                              ),
+                            )
+                          else ...[
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: allHotels.map((h) {
+                                final isPicked = selectedHotelIds.contains(h.id);
+                                final priceTag = h.isIncluded
+                                    ? 'Included'
+                                    : '+${Formatters.formatCurrency(h.extraPrice)}';
+                                return FilterChip(
+                                  label: Text(
+                                    '${h.name} ($priceTag)',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  selected: isPicked,
+                                  selectedColor: AppTheme.primary.withAlpha(35),
+                                  onSelected: isUploading
+                                      ? null
+                                      : (val) {
+                                          setDialogState(() {
+                                            if (val) {
+                                              selectedHotelIds.add(h.id);
+                                              defaultHotelId ??= h.id;
+                                            } else {
+                                              selectedHotelIds.remove(h.id);
+                                              if (defaultHotelId == h.id) {
+                                                defaultHotelId =
+                                                    selectedHotelIds.isNotEmpty
+                                                        ? selectedHotelIds.first
+                                                        : null;
+                                              }
+                                            }
+                                          });
+                                        },
+                                );
+                              }).toList(),
+                            ),
+                            if (selectedHotelIds.isNotEmpty) ...[
+                              const SizedBox(height: 10),
+                              DropdownButtonFormField<int?>(
+                                initialValue:
+                                    selectedHotelIds.contains(defaultHotelId)
+                                        ? defaultHotelId
+                                        : selectedHotelIds.first,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Default Pre-Selected Hotel',
+                                  isDense: true,
+                                ),
+                                items: allHotels
+                                    .where(
+                                      (h) => selectedHotelIds.contains(h.id),
+                                    )
+                                    .map(
+                                      (h) => DropdownMenuItem<int?>(
+                                        value: h.id,
+                                        child: Text(
+                                          '${h.name} (${h.isIncluded ? 'Included' : '+${Formatters.formatCurrency(h.extraPrice)}/pax'})',
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: isUploading
+                                    ? null
+                                    : (val) => setDialogState(
+                                        () => defaultHotelId = val,
+                                      ),
+                              ),
+                            ],
+                          ],
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<int?>(
+                            initialValue: expressVehicles
+                                    .any((v) => v.id == defaultVehicleId)
+                                ? defaultVehicleId
+                                : null,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText:
+                                  'Default Express Coach (Scheduled Departures)',
+                              prefixIcon: Icon(
+                                Icons.directions_bus_outlined,
+                                size: 18,
+                              ),
+                              isDense: true,
+                            ),
+                            items: [
+                              const DropdownMenuItem<int?>(
+                                value: null,
+                                child: Text('None / Assign per Departure Date'),
+                              ),
+                              ...expressVehicles.map(
+                                (v) => DropdownMenuItem<int?>(
+                                  value: v.id,
+                                  child: Text(
+                                    '${v.name} — ${v.seatLayout} (${v.bookableSeatCount} seats)',
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            onChanged: isUploading
+                                ? null
+                                : (val) => setDialogState(
+                                    () => defaultVehicleId = val,
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+
                     const SizedBox(height: 12),
                     Container(
                       decoration: BoxDecoration(
@@ -1050,6 +1234,17 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                         final price = int.tryParse(priceCtrl.text.trim()) ?? 0;
                         final days = int.tryParse(daysCtrl.text.trim()) ?? 1;
                         final detail = detailCtrl.text.trim();
+                        final advanceText = advanceCtrl.text.trim();
+                        final int? advanceAmount =
+                            advanceText.isEmpty ? null : int.tryParse(advanceText);
+
+                        if (advanceText.isNotEmpty &&
+                            (advanceAmount == null || advanceAmount < 0)) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Advance deposit must be 0 or a positive number.')),
+                          );
+                          return;
+                        }
 
                         if (name.isEmpty || price <= 0 || detail.isEmpty) {
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -1125,6 +1320,15 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                               noOfDays: days,
                               categoryName: cat.name,
                               isPopular: isPopular,
+                              hotelIds: selectedHotelIds.toList(),
+                              defaultHotelId:
+                                  selectedHotelIds.contains(defaultHotelId)
+                                      ? defaultHotelId
+                                      : (selectedHotelIds.isNotEmpty
+                                          ? selectedHotelIds.first
+                                          : null),
+                              defaultVehicleId: defaultVehicleId,
+                              advanceAmount: advanceAmount,
                             );
                             await ref.read(adminPackagesProvider.notifier).addPackage(newPkg);
                             if (dialogCtx.mounted) {
@@ -1156,6 +1360,15 @@ class _AdminPackagesViewState extends ConsumerState<AdminPackagesView> {
                               noOfDays: days,
                               categoryName: cat.name,
                               isPopular: isPopular,
+                              hotelIds: selectedHotelIds.toList(),
+                              defaultHotelId:
+                                  selectedHotelIds.contains(defaultHotelId)
+                                      ? defaultHotelId
+                                      : (selectedHotelIds.isNotEmpty
+                                          ? selectedHotelIds.first
+                                          : null),
+                              defaultVehicleId: defaultVehicleId,
+                              advanceAmount: advanceAmount,
                             );
                             await ref.read(adminPackagesProvider.notifier).updatePackage(updated);
 

@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/models/booking_model.dart';
+import '../data/models/hotel_model.dart';
 import '../data/models/package_model.dart';
 import '../data/models/category_model.dart';
 import '../data/models/subcategory_model.dart';
+import '../data/models/vehicle_model.dart';
 import 'providers.dart';
 
 // Currently selected tab index in the Admin Sidebar
@@ -45,6 +47,13 @@ class AdminBookingsNotifier
     }
     final repo = _ref.read(bookingRepositoryProvider);
     final ok = await repo.updateBookingStatusAdmin(id, 1);
+    if (ok) await loadBookings();
+    return ok;
+  }
+
+  Future<bool> markBalancePaid(BookingModel booking) async {
+    final repo = _ref.read(bookingRepositoryProvider);
+    final ok = await repo.markBalancePaidAdmin(booking);
     if (ok) await loadBookings();
     return ok;
   }
@@ -265,6 +274,125 @@ final adminSubcategoriesProvider =
     >((ref) {
       return AdminSubcategoriesNotifier(ref);
     });
+
+/// Admin Vehicles Master Fleet StateNotifier
+class AdminVehiclesNotifier
+    extends StateNotifier<AsyncValue<List<VehicleModel>>> {
+  final Ref _ref;
+
+  AdminVehiclesNotifier(this._ref) : super(const AsyncValue.loading()) {
+    loadVehicles();
+  }
+
+  Future<void> loadVehicles() async {
+    state = const AsyncValue.loading();
+    try {
+      final repo = _ref.read(packageRepositoryProvider);
+      final list = await repo.getVehicles();
+      state = AsyncValue.data(list);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  Future<bool> addVehicle(VehicleModel vehicle) async {
+    final repo = _ref.read(packageRepositoryProvider);
+    await repo.createVehicle(vehicle);
+    await loadVehicles();
+    _ref.invalidate(vehiclesProvider);
+    return true;
+  }
+
+  Future<bool> updateVehicle(VehicleModel vehicle) async {
+    final repo = _ref.read(packageRepositoryProvider);
+    final ok = await repo.updateVehicle(vehicle);
+    if (ok) {
+      await loadVehicles();
+      _ref.invalidate(vehiclesProvider);
+    }
+    return ok;
+  }
+
+  Future<bool> deleteVehicle(int id) async {
+    final repo = _ref.read(packageRepositoryProvider);
+    final ok = await repo.deleteVehicle(id);
+    if (ok) {
+      await loadVehicles();
+      _ref.invalidate(vehiclesProvider);
+    }
+    return ok;
+  }
+
+  Future<void> seedDefaultFleet() async {
+    final repo = _ref.read(packageRepositoryProvider);
+    await repo.seedDefaultVehicles();
+    await loadVehicles();
+    _ref.invalidate(vehiclesProvider);
+  }
+}
+
+final adminVehiclesProvider =
+    StateNotifierProvider<
+      AdminVehiclesNotifier,
+      AsyncValue<List<VehicleModel>>
+    >((ref) {
+      return AdminVehiclesNotifier(ref);
+    });
+
+/// Admin Partner Hotels Directory StateNotifier
+class AdminHotelsNotifier extends StateNotifier<AsyncValue<List<HotelModel>>> {
+  final Ref _ref;
+
+  AdminHotelsNotifier(this._ref) : super(const AsyncValue.loading()) {
+    loadHotels();
+  }
+
+  Future<void> loadHotels() async {
+    state = const AsyncValue.loading();
+    try {
+      final repo = _ref.read(packageRepositoryProvider);
+      final list = await repo.getHotels();
+      state = AsyncValue.data(list);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  Future<bool> addHotel(HotelModel hotel) async {
+    final repo = _ref.read(packageRepositoryProvider);
+    await repo.createHotel(hotel);
+    await loadHotels();
+    _ref.invalidate(hotelsProvider);
+    return true;
+  }
+
+  Future<bool> updateHotel(HotelModel hotel) async {
+    final repo = _ref.read(packageRepositoryProvider);
+    final ok = await repo.updateHotel(hotel);
+    if (ok) {
+      await loadHotels();
+      _ref.invalidate(hotelsProvider);
+    }
+    return ok;
+  }
+
+  Future<bool> deleteHotel(int id) async {
+    final repo = _ref.read(packageRepositoryProvider);
+    final ok = await repo.deleteHotel(id);
+    if (ok) {
+      await loadHotels();
+      _ref.invalidate(hotelsProvider);
+    }
+    return ok;
+  }
+}
+
+final adminHotelsProvider =
+    StateNotifierProvider<AdminHotelsNotifier, AsyncValue<List<HotelModel>>>(
+      (ref) {
+        return AdminHotelsNotifier(ref);
+      },
+    );
 
 /// Admin KPI Stats Provider
 class AdminStats {

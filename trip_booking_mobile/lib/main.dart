@@ -2,8 +2,12 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'core/l10n/app_strings.dart';
 import 'core/theme/app_theme.dart';
+import 'state/settings_provider.dart';
 import 'firebase_options.dart';
 import 'presentation/screens/splash/splash_screen.dart';
 
@@ -38,9 +42,20 @@ Future<void> main() async {
     debugPrint('[Firebase] Initialization skipped/failed: $e');
   }
 
+  // Load saved Theme / Language preferences before the first frame.
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance();
+  } catch (e) {
+    debugPrint('[Settings] SharedPreferences unavailable: $e');
+  }
+
   runApp(
-    const ProviderScope(
-      child: TripBookingApp(),
+    ProviderScope(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+      ],
+      child: const TripBookingApp(),
     ),
   );
 }
@@ -50,12 +65,27 @@ class TripBookingApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(appSettingsProvider);
+    // The Admin Panel is always Light mode + English.
+    final adminMode = ref.watch(adminModeCountProvider) > 0;
+    final locale = adminMode ? AppStrings.english : settings.locale;
+    final myanmar = locale.languageCode == 'my';
+
     return MaterialApp(
       title: kIsWeb
           ? 'Trip Booking Platform — Admin Portal'
           : 'Trip Booking Platform',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+      theme: AppTheme.build(Brightness.light, myanmar: myanmar),
+      darkTheme: AppTheme.build(Brightness.dark, myanmar: myanmar),
+      themeMode: adminMode ? ThemeMode.light : settings.themeMode,
+      locale: locale,
+      supportedLocales: AppStrings.supportedLocales,
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       home: const SplashScreen(),
     );
   }

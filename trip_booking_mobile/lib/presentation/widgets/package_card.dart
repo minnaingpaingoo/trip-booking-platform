@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../data/models/package_model.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/theme_colors.dart';
+import '../../core/l10n/app_strings.dart';
 
 class PackageCard extends StatelessWidget {
   final PackageModel package;
@@ -83,7 +85,7 @@ class PackageCard extends StatelessWidget {
                             const Icon(Icons.schedule, size: 14, color: Colors.white),
                             const SizedBox(width: 4),
                             Text(
-                              '${package.noOfDays} Days',
+                              context.tr('home.pkg.days', {'count': '${package.noOfDays}'}),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 12,
@@ -145,7 +147,7 @@ class PackageCard extends StatelessWidget {
                   Text(
                     package.detail,
                     style: TextStyle(
-                      color: Colors.grey.shade600,
+                      color: context.textMuted,
                       fontSize: 13,
                       height: 1.3,
                     ),
@@ -161,8 +163,8 @@ class PackageCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Starting from',
-                              style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                              context.tr('home.pkg.starting_from'),
+                              style: TextStyle(fontSize: 11, color: context.textFaint),
                             ),
                             FittedBox(
                               fit: BoxFit.scaleDown,
@@ -186,7 +188,7 @@ class PackageCard extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                           minimumSize: const Size(0, 36),
                         ),
-                        child: const Text('View Detail', style: TextStyle(fontSize: 13)),
+                        child: Text(context.tr('home.pkg.view_detail'), style: const TextStyle(fontSize: 13)),
                       ),
                     ],
                   ),

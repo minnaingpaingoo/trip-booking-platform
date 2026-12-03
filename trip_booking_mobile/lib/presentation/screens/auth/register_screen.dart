@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/l10n/app_strings.dart';
+import '../../../core/theme/theme_colors.dart';
 import '../../../state/providers.dart';
 import '../../widgets/google_auth_button.dart';
 import 'login_screen.dart';
@@ -40,8 +42,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
     if (!_agreeToTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('You must agree to the terms and conditions!'),
+        SnackBar(
+          content: Text(context.tr('auth.register.terms_required')),
         ),
       );
       return;
@@ -59,9 +61,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Account created and signed in! Welcome.'),
-            backgroundColor: Color(0xFF06D6A0),
+          SnackBar(
+            content: Text(context.tr('auth.register.success')),
+            backgroundColor: const Color(0xFF06D6A0),
           ),
         );
         Navigator.pop(context);
@@ -71,9 +73,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     } catch (e) {
       if (mounted) {
         _showErrorDialog(
-          title: 'Registration Error',
-          message:
-              'Sign up failed: ${e.toString().replaceAll('Exception:', '').trim()}',
+          title: context.tr('auth.register.error_title'),
+          message: context.tr('auth.register.failed', {
+            'error': e.toString().replaceAll('Exception:', '').trim(),
+          }),
         );
       }
     } finally {
@@ -90,9 +93,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
       if (mounted && signedIn) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Signed up with Google! Welcome.'),
-            backgroundColor: Color(0xFF06D6A0),
+          SnackBar(
+            content: Text(context.tr('auth.register.google_success')),
+            backgroundColor: const Color(0xFF06D6A0),
           ),
         );
         Navigator.pop(context);
@@ -102,7 +105,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     } catch (e) {
       if (mounted) {
         _showErrorDialog(
-          title: 'Google Sign-Up Error',
+          title: context.tr('auth.register.google_error_title'),
           message: e.toString().replaceAll('Exception:', '').trim(),
         );
       }
@@ -118,30 +121,27 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     switch (e.code) {
       case 'email-already-in-use':
         icon = Icons.account_circle_outlined;
-        message =
-            'This email address is already registered. Please log in instead.';
+        message = context.tr('auth.register.err_email_in_use');
         break;
       case 'weak-password':
-        message = 'Password is too weak. Please use at least 6 characters.';
+        message = context.tr('auth.register.err_weak_password');
         break;
       case 'invalid-email':
-        message = 'Please enter a valid email address.';
+        message = context.tr('auth.register.err_email');
         break;
       case 'operation-not-allowed':
-        message =
-            'This sign-up method is not enabled yet in Firebase Console.\n\n'
-            'Enable Email/Password and Google under Firebase Console → Authentication → Sign-in method.';
+        message = context.tr('auth.register.err_not_enabled');
         break;
       case 'network-request-failed':
         icon = Icons.wifi_off;
-        message = 'Please check your internet connection and try again.';
+        message = context.tr('auth.register.err_network');
         break;
       default:
         message = e.message ?? e.code;
     }
 
     _showErrorDialog(
-      title: 'Registration Error',
+      title: context.tr('auth.register.error_title'),
       message: message,
       icon: icon,
     );
@@ -166,7 +166,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK'),
+            child: Text(ctx.tr('common.ok')),
           ),
         ],
       ),
@@ -179,7 +179,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Create Account'),
+        title: Text(context.tr('auth.register.title')),
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -192,7 +192,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Join Trip Booking Platform',
+                    context.tr('auth.register.heading'),
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                           fontSize: 24,
                           fontWeight: FontWeight.bold,
@@ -200,33 +200,33 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Create an account with Google or Email/Password to book travel packages across Myanmar',
-                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                    context.tr('auth.register.subtitle'),
+                    style: TextStyle(color: context.textMuted, fontSize: 13),
                   ),
                   const SizedBox(height: 22),
 
                   // Quick Google Sign-Up Button
                   GoogleAuthButton(
-                    label: 'Sign Up with Google',
+                    label: context.tr('auth.register.google'),
                     isLoading: _isGoogleLoading,
                     onPressed: busy ? null : _handleGoogleSignUp,
                   ),
                   const SizedBox(height: 18),
 
-                  const AuthMethodDivider(text: 'OR SIGN UP WITH EMAIL'),
+                  AuthMethodDivider(text: context.tr('auth.register.or_email')),
                   const SizedBox(height: 18),
 
                   // Name
                   TextFormField(
                     controller: _nameController,
                     enabled: !busy,
-                    decoration: const InputDecoration(
-                      labelText: 'Full Name',
-                      prefixIcon: Icon(Icons.person_outline),
+                    decoration: InputDecoration(
+                      labelText: context.tr('auth.register.name'),
+                      prefixIcon: const Icon(Icons.person_outline),
                     ),
                     validator: (val) {
                       if (val == null || val.trim().length < 3) {
-                        return 'Please enter at least 3 characters for your name';
+                        return context.tr('auth.register.name_invalid');
                       }
                       return null;
                     },
@@ -238,13 +238,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     controller: _phoneController,
                     enabled: !busy,
                     keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Phone Number (e.g. 09xxxxxxxxx)',
-                      prefixIcon: Icon(Icons.phone_outlined),
+                    decoration: InputDecoration(
+                      labelText: context.tr('auth.register.phone'),
+                      prefixIcon: const Icon(Icons.phone_outlined),
                     ),
                     validator: (val) {
                       if (val == null || val.trim().length < 8) {
-                        return 'Please enter a valid phone number (min 8 digits)';
+                        return context.tr('auth.register.phone_invalid');
                       }
                       return null;
                     },
@@ -256,13 +256,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     controller: _emailController,
                     enabled: !busy,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email Address',
-                      prefixIcon: Icon(Icons.email_outlined),
+                    decoration: InputDecoration(
+                      labelText: context.tr('auth.register.email'),
+                      prefixIcon: const Icon(Icons.email_outlined),
                     ),
                     validator: (val) {
                       if (val == null || !val.contains('@')) {
-                        return 'Please enter a valid email address';
+                        return context.tr('auth.register.email_invalid');
                       }
                       return null;
                     },
@@ -275,14 +275,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     enabled: !busy,
                     obscureText: _obscurePassword,
                     decoration: InputDecoration(
-                      labelText: 'Password (min 8 characters)',
+                      labelText: context.tr('auth.register.password'),
                       prefixIcon: const Icon(Icons.lock_outline),
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscurePassword
                               ? Icons.visibility_off
                               : Icons.visibility,
-                          color: Colors.grey,
+                          color: context.textFaint,
                         ),
                         onPressed: () => setState(
                           () => _obscurePassword = !_obscurePassword,
@@ -291,7 +291,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     validator: (val) {
                       if (val == null || val.length < 8) {
-                        return 'Password must be at least 8 characters';
+                        return context.tr('auth.register.password_invalid');
                       }
                       return null;
                     },
@@ -304,14 +304,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     enabled: !busy,
                     obscureText: _obscureConfirm,
                     decoration: InputDecoration(
-                      labelText: 'Confirm Password',
+                      labelText: context.tr('auth.register.confirm'),
                       prefixIcon: const Icon(Icons.lock_reset),
                       suffixIcon: IconButton(
                         icon: Icon(
                           _obscureConfirm
                               ? Icons.visibility_off
                               : Icons.visibility,
-                          color: Colors.grey,
+                          color: context.textFaint,
                         ),
                         onPressed: () => setState(
                           () => _obscureConfirm = !_obscureConfirm,
@@ -320,7 +320,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     ),
                     validator: (val) {
                       if (val != _passwordController.text) {
-                        return 'Password and Confirm Password do not match!';
+                        return context.tr('auth.register.confirm_mismatch');
                       }
                       return null;
                     },
@@ -333,9 +333,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     onChanged: busy
                         ? null
                         : (val) => setState(() => _agreeToTerms = val ?? false),
-                    title: const Text(
-                      'I agree to the Terms and Conditions of Trip Booking Platform',
-                      style: TextStyle(fontSize: 12),
+                    title: Text(
+                      context.tr('auth.register.terms'),
+                      style: const TextStyle(fontSize: 12),
                     ),
                     controlAffinity: ListTileControlAffinity.leading,
                     contentPadding: EdgeInsets.zero,
@@ -356,9 +356,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 strokeWidth: 2.5,
                               ),
                             )
-                          : const Text(
-                              'Sign Up with Email',
-                              style: TextStyle(fontSize: 16),
+                          : Text(
+                              context.tr('auth.register.sign_up_email'),
+                              style: const TextStyle(fontSize: 16),
                             ),
                     ),
                   ),
@@ -369,8 +369,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        'Already have an account? ',
-                        style: TextStyle(color: Colors.grey.shade600),
+                        context.tr('auth.register.have_account'),
+                        style: TextStyle(color: context.textMuted),
                       ),
                       TextButton(
                         onPressed: busy
@@ -383,9 +383,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                   ),
                                 );
                               },
-                        child: const Text(
-                          'Login',
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                        child: Text(
+                          context.tr('auth.register.login'),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                       ),
                     ],

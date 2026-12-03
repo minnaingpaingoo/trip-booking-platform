@@ -3,20 +3,26 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_colors.dart';
+import '../../../core/utils/advance_payment.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../data/models/booking_model.dart';
+import '../../../data/repositories/booking_repository.dart';
 import '../../../state/providers.dart';
 import 'voucher_screen.dart';
 
 class BookingReviewScreen extends ConsumerStatefulWidget {
   final BookingModel booking;
   final String? vehicleName;
+  final AdvancePaymentRule? advanceRule;
 
   const BookingReviewScreen({
     super.key,
     required this.booking,
     this.vehicleName,
+    this.advanceRule,
   });
 
   @override
@@ -26,8 +32,8 @@ class BookingReviewScreen extends ConsumerStatefulWidget {
 
 class _PaymentOption {
   final String id;
-  final String label;
-  final String subtitle;
+  final String labelKey;
+  final String subtitleKey;
   final IconData icon;
   final Color color;
   final String? accountName;
@@ -36,8 +42,8 @@ class _PaymentOption {
 
   const _PaymentOption({
     required this.id,
-    required this.label,
-    required this.subtitle,
+    required this.labelKey,
+    required this.subtitleKey,
     required this.icon,
     required this.color,
     this.accountName,
@@ -50,8 +56,8 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
   static const List<_PaymentOption> _paymentOptions = [
     _PaymentOption(
       id: 'KBZPay',
-      label: 'KBZPay',
-      subtitle: 'Instant QR / Mobile transfer',
+      labelKey: 'booking.pay_kbzpay_label',
+      subtitleKey: 'booking.pay_kbzpay_sub',
       icon: Icons.qr_code_2_rounded,
       color: Color(0xFF0055A5),
       accountName: 'U Naing Paing Oo',
@@ -60,8 +66,8 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
     ),
     _PaymentOption(
       id: 'WavePay',
-      label: 'WavePay',
-      subtitle: 'Wave Money mobile wallet',
+      labelKey: 'booking.pay_wavepay_label',
+      subtitleKey: 'booking.pay_wavepay_sub',
       icon: Icons.account_balance_wallet_rounded,
       color: Color(0xFFF5A623),
       accountName: 'U Naing Paing Oo',
@@ -69,8 +75,8 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
     ),
     _PaymentOption(
       id: 'KBZ Mobile Banking',
-      label: 'KBZ Bank',
-      subtitle: 'Direct bank account transfer',
+      labelKey: 'booking.pay_kbz_label',
+      subtitleKey: 'booking.pay_kbz_sub',
       icon: Icons.account_balance_rounded,
       color: Color(0xFF028A66),
       accountName: 'U Naing Paing Oo',
@@ -78,8 +84,8 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
     ),
     _PaymentOption(
       id: 'Pay Later',
-      label: 'Pay Within 2 Hrs',
-      subtitle: 'Reserve now & upload slip later',
+      labelKey: 'booking.pay_later_label',
+      subtitleKey: 'booking.pay_later_sub',
       icon: Icons.schedule_rounded,
       color: Color(0xFF64748B),
     ),
@@ -92,11 +98,33 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
   String? _slipFileName;
   bool _termsAccepted = false;
   bool _isSubmitting = false;
+  bool _payAdvance = false;
+
+  AdvancePaymentRule? get _rule => widget.advanceRule;
+
+  bool get _useAdvance => _payAdvance && _rule != null;
+
+  int get _payNowAmount =>
+      _useAdvance ? _rule!.amount : widget.booking.totalPrice;
+
+  String get _balanceDueDate => _rule!.balanceDueDateFor(
+    DateTime.tryParse(widget.booking.departureDate) ?? DateTime.now(),
+  );
+
+  BookingModel _bookingToSubmit() {
+    if (!_useAdvance) return widget.booking;
+    return widget.booking.copyWith(
+      paymentType: 'advance',
+      advanceAmount: _rule!.amount,
+      paidAmount: 0,
+      balanceDueDate: _balanceDueDate,
+    );
+  }
 
   _PaymentOption get _activeOption => _paymentOptions.firstWhere(
-        (opt) => opt.id == _selectedPaymentId,
-        orElse: () => _paymentOptions.first,
-      );
+    (opt) => opt.id == _selectedPaymentId,
+    orElse: () => _paymentOptions.first,
+  );
 
   bool get _isPayNowMethod => _selectedPaymentId != 'Pay Later';
 
@@ -118,7 +146,9 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not select payment slip: $e')),
+        SnackBar(
+          content: Text(context.tr('booking.slip_error', {'error': '$e'})),
+        ),
       );
     }
   }
@@ -128,7 +158,9 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Copied account number: $accountNumber'),
+        content: Text(
+          context.tr('booking.copied_account', {'number': accountNumber}),
+        ),
         duration: const Duration(seconds: 2),
       ),
     );
@@ -137,11 +169,7 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
   Future<void> _submitBooking() async {
     if (!_termsAccepted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please agree to the Travel & Cancellation Terms to continue.',
-          ),
-        ),
+        SnackBar(content: Text(context.tr('booking.agree_terms'))),
       );
       return;
     }
@@ -152,7 +180,7 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
       final submittedBooking = await ref
           .read(bookingRepositoryProvider)
           .submitBookingWithPayment(
-            booking: widget.booking,
+            booking: _bookingToSubmit(),
             paymentMethod: _selectedPaymentId,
             termsAccepted: _termsAccepted,
             paymentSlipBytes: _isPayNowMethod ? _slipBytes : null,
@@ -169,10 +197,37 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
           ),
         );
       }
+    } on SeatAlreadyTakenException catch (e) {
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Row(
+              children: [
+                const Icon(Icons.event_seat_outlined, color: Colors.orange),
+                const SizedBox(width: 8),
+                Expanded(child: Text(ctx.tr('booking.seat_unavailable_title'))),
+              ],
+            ),
+            content: Text(e.toString()),
+            actions: [
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  Navigator.pop(context);
+                },
+                child: Text(ctx.tr('booking.choose_another_seat')),
+              ),
+            ],
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error submitting booking: $e')),
+          SnackBar(
+            content: Text(context.tr('booking.submit_error', {'error': '$e'})),
+          ),
         );
       }
     } finally {
@@ -186,10 +241,7 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
     final option = _activeOption;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
-      appBar: AppBar(
-        title: const Text('Review & Payment'),
-      ),
+      appBar: AppBar(title: Text(context.tr('booking.review_payment'))),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Center(
@@ -202,18 +254,18 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                 // 1. BOOKING REVIEW SUMMARY
                 // ======================================================
                 Text(
-                  '1. Review Booking Summary',
+                  context.tr('booking.review_section1'),
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.surfaceColor,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.blue.shade100),
+                    border: Border.all(color: context.tintBorder(Colors.blue)),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withAlpha(8),
@@ -256,7 +308,7 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                                   '${Formatters.formatDateString(booking.departureDate)} → ${Formatters.formatDateString(booking.arrivalDate)}',
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: Colors.grey.shade700,
+                                    color: context.textMuted,
                                   ),
                                 ),
                               ],
@@ -265,33 +317,60 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                         ],
                       ),
                       const Divider(height: 24),
-                      _buildSummaryRow('Lead Tourist', booking.name),
-                      _buildSummaryRow('Phone', booking.phone),
-                      _buildSummaryRow('Email', booking.email),
                       _buildSummaryRow(
-                        'Tourists',
-                        '${booking.quantity} Person(s)',
+                        context.tr('booking.lead_tourist'),
+                        booking.name,
+                      ),
+                      _buildSummaryRow(
+                        context.tr('booking.phone'),
+                        booking.phone,
+                      ),
+                      _buildSummaryRow(
+                        context.tr('booking.email'),
+                        booking.email,
+                      ),
+                      _buildSummaryRow(
+                        context.tr('booking.tourists'),
+                        context.tr('booking.persons', {
+                          'n': '${booking.quantity}',
+                        }),
                       ),
                       if (booking.carPrice > 0)
                         _buildSummaryRow(
-                          'Private Vehicle',
+                          context.tr('booking.private_vehicle'),
                           widget.vehicleName != null &&
                                   widget.vehicleName!.isNotEmpty
                               ? '${widget.vehicleName} (${Formatters.formatCurrency(booking.carPrice)})'
                               : Formatters.formatCurrency(booking.carPrice),
+                        )
+                      else if (booking.hasVehicle)
+                        _buildSummaryRow(
+                          context.tr('booking.express_coach_row'),
+                          booking.vehicleName!,
+                        ),
+                      if (booking.hasSelectedSeats)
+                        _buildSummaryRow(
+                          context.tr('booking.express_seat_label'),
+                          booking.formattedSeats,
+                        ),
+                      if (booking.hasHotel)
+                        _buildSummaryRow(
+                          context.tr('booking.selected_hotel'),
+                          '${booking.hotelName}${booking.hotelRoomType != null ? ' (${booking.hotelRoomType})' : ''}'
+                          '${booking.hotelPrice > 0 ? ' • +${Formatters.formatCurrency(booking.hotelPrice)}' : ' • ${context.tr('booking.included')}'}',
                         ),
                       if (booking.message != null &&
                           booking.message!.trim().isNotEmpty)
                         _buildSummaryRow(
-                          'Special Requests',
+                          context.tr('booking.special_requests'),
                           booking.message!.trim(),
                         ),
                       const Divider(height: 20),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Total Amount',
+                          Text(
+                            context.tr('booking.total_amount'),
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
@@ -323,11 +402,43 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                 // ======================================================
                 // 2. PAYMENT METHOD SELECTION
                 // ======================================================
-                Text(
-                  '2. Select Payment Method',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                if (_rule != null) ...[
+                  Text(
+                    context.tr('booking.payment_plan'),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _buildPlanOption(
+                    title: context.tr('booking.pay_in_full'),
+                    subtitle: context.tr('booking.pay_full_sub', {
+                      'amount': Formatters.formatCurrency(booking.totalPrice),
+                    }),
+                    selected: !_payAdvance,
+                    onTap: () => setState(() => _payAdvance = false),
+                  ),
+                  const SizedBox(height: 8),
+                  _buildPlanOption(
+                    title: context.tr('booking.pay_advance'),
+                    subtitle: context.tr('booking.pay_advance_sub', {
+                      'amount': Formatters.formatCurrency(_rule!.amount),
+                      'balance': Formatters.formatCurrency(
+                        _rule!.balanceFor(booking.totalPrice),
                       ),
+                      'date': Formatters.formatDateString(_balanceDueDate),
+                    }),
+                    selected: _payAdvance,
+                    onTap: () => setState(() => _payAdvance = true),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+
+                Text(
+                  context.tr('booking.section_payment_method'),
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Wrap(
@@ -345,10 +456,10 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                         decoration: BoxDecoration(
                           color: isSelected
                               ? opt.color.withAlpha(18)
-                              : Colors.white,
+                              : context.surfaceColor,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: isSelected ? opt.color : Colors.grey.shade300,
+                            color: isSelected ? opt.color : context.borderColor,
                             width: isSelected ? 2 : 1,
                           ),
                         ),
@@ -361,7 +472,7 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                                   opt.icon,
                                   color: isSelected
                                       ? opt.color
-                                      : Colors.grey.shade700,
+                                      : context.textMuted,
                                   size: 20,
                                 ),
                                 const Spacer(),
@@ -375,21 +486,21 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              opt.label,
+                              context.tr(opt.labelKey),
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13,
                                 color: isSelected
                                     ? opt.color
-                                    : AppTheme.textPrimary,
+                                    : context.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              opt.subtitle,
+                              context.tr(opt.subtitleKey),
                               style: TextStyle(
                                 fontSize: 11,
-                                color: Colors.grey.shade600,
+                                color: context.textMuted,
                               ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -409,9 +520,9 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: context.surfaceColor,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.grey.shade200),
+                      border: Border.all(color: context.borderColor),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -421,7 +532,9 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                             Icon(option.icon, color: option.color, size: 20),
                             const SizedBox(width: 8),
                             Text(
-                              '${option.label} Transfer Details',
+                              context.tr('booking.transfer_details', {
+                                'method': context.tr(option.labelKey),
+                              }),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
@@ -431,6 +544,38 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                         ),
                         const SizedBox(height: 12),
 
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.primary.withAlpha(14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                _useAdvance
+                                    ? context.tr('booking.deposit_now')
+                                    : context.tr('booking.amount_now'),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              Text(
+                                Formatters.formatCurrency(_payNowAmount),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                  color: AppTheme.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
                         if (option.showsQr) ...[
                           Center(
                             child: Container(
@@ -438,11 +583,11 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: Colors.grey.shade200),
+                                border: Border.all(color: context.borderColor),
                               ),
                               child: QrImageView(
                                 data:
-                                    'kbzpay://pay?amount=${booking.totalPrice}&pkg=${booking.packageId}',
+                                    'kbzpay://pay?amount=$_payNowAmount&pkg=${booking.packageId}',
                                 version: QrVersions.auto,
                                 size: 148,
                               ),
@@ -458,9 +603,9 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.grey.shade50,
+                              color: context.subtleFill,
                               borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: Colors.grey.shade200),
+                              border: Border.all(color: context.borderColor),
                             ),
                             child: Row(
                               children: [
@@ -474,7 +619,7 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                                             'Trip Booking Platform',
                                         style: TextStyle(
                                           fontSize: 12,
-                                          color: Colors.grey.shade700,
+                                          color: context.textMuted,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
@@ -493,9 +638,9 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                                   onPressed: () =>
                                       _copyAccountNumber(option.accountNumber!),
                                   icon: const Icon(Icons.copy, size: 15),
-                                  label: const Text(
-                                    'Copy',
-                                    style: TextStyle(fontSize: 12),
+                                  label: Text(
+                                    context.tr('booking.copy'),
+                                    style: const TextStyle(fontSize: 12),
                                   ),
                                   style: OutlinedButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(
@@ -512,8 +657,8 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                         const SizedBox(height: 16),
 
                         // Upload Payment Receipt / Slip
-                        const Text(
-                          'Upload Payment Transfer Slip (Optional)',
+                        Text(
+                          context.tr('booking.upload_slip_title'),
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13,
@@ -521,10 +666,10 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Attach your transfer screenshot for faster confirmation by our admin team.',
+                          context.tr('booking.upload_slip_hint'),
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.grey.shade600,
+                            color: context.textMuted,
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -536,8 +681,10 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                               constraints: const BoxConstraints(maxHeight: 240),
                               width: double.infinity,
                               decoration: BoxDecoration(
-                                color: Colors.grey.shade100,
-                                border: Border.all(color: Colors.green.shade300),
+                                color: context.subtleFill,
+                                border: Border.all(
+                                  color: Colors.green.shade300,
+                                ),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Image.memory(
@@ -568,7 +715,7 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                               TextButton.icon(
                                 onPressed: _pickPaymentSlip,
                                 icon: const Icon(Icons.swap_horiz, size: 16),
-                                label: const Text('Change'),
+                                label: Text(context.tr('booking.change')),
                               ),
                               TextButton.icon(
                                 onPressed: () => setState(() {
@@ -580,9 +727,9 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                                   size: 16,
                                   color: Colors.red,
                                 ),
-                                label: const Text(
-                                  'Remove',
-                                  style: TextStyle(color: Colors.red),
+                                label: Text(
+                                  context.tr('booking.remove'),
+                                  style: const TextStyle(color: Colors.red),
                                 ),
                               ),
                             ],
@@ -598,7 +745,9 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                                 horizontal: 16,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.blue.shade50.withAlpha(120),
+                                color: context.isDark
+                                    ? context.tintBg(Colors.blue)
+                                    : Colors.blue.shade50.withAlpha(120),
                                 borderRadius: BorderRadius.circular(12),
                                 border: Border.all(
                                   color: AppTheme.primary.withAlpha(100),
@@ -613,8 +762,8 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                                     color: AppTheme.primary,
                                   ),
                                   const SizedBox(height: 8),
-                                  const Text(
-                                    'Tap to Upload Payment Screenshot',
+                                  Text(
+                                    context.tr('booking.tap_upload'),
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13,
@@ -623,10 +772,10 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Supports JPG, PNG screenshots from KBZPay, WavePay, or Bank app',
+                                    context.tr('booking.supports_jpg'),
                                     style: TextStyle(
                                       fontSize: 11,
-                                      color: Colors.grey.shade600,
+                                      color: context.textMuted,
                                     ),
                                     textAlign: TextAlign.center,
                                   ),
@@ -643,9 +792,11 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: Colors.blue.shade50,
+                      color: context.tintBg(Colors.blue),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.blue.shade200),
+                      border: Border.all(
+                        color: context.tintBorder(Colors.blue),
+                      ),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -658,10 +809,10 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Your reservation will be created as Pending Confirmation. Please transfer via KBZPay, WavePay, or KBZ Bank within 2 hours using the details on your booking voucher.',
+                            context.tr('booking.pay_later_info'),
                             style: TextStyle(
                               fontSize: 12,
-                              color: Colors.blueGrey.shade800,
+                              color: context.textPrimary,
                               height: 1.4,
                             ),
                           ),
@@ -676,17 +827,17 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                 // 3. TRAVEL TERMS & CANCELLATION POLICY
                 // ======================================================
                 Text(
-                  '3. Terms & Confirmation',
+                  context.tr('booking.section_terms'),
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Material(
-                  color: Colors.amber.shade50,
+                  color: context.tintBg(Colors.amber),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: Colors.amber.shade200),
+                    side: BorderSide(color: context.tintBorder(Colors.amber)),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: Column(
@@ -706,24 +857,28 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  'Travel & Cancellation Policy',
+                                  context.tr('booking.policy_title'),
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     fontSize: 13,
-                                    color: Colors.brown.shade900,
+                                    color: context.tintText(Colors.brown),
                                   ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              '• Tourist count follows your selected tour limit or Family Tour vehicle capacity.\n'
-                              '• Free cancellation is available while status is Pending Confirmation.\n'
-                              '• Payment should be completed within 2 hours to secure your seats.\n'
-                              '• Please bring valid NRC or Passport on departure day.',
+                              [
+                                '• ${context.tr('booking.policy_1')}',
+                                '• ${context.tr('booking.policy_2')}',
+                                '• ${context.tr('booking.policy_3')}',
+                                '• ${context.tr('booking.policy_4')}',
+                                if (_useAdvance)
+                                  '• ${context.tr('booking.policy_advance', {'balance': Formatters.formatCurrency(_rule!.balanceFor(booking.totalPrice)), 'date': Formatters.formatDateString(_balanceDueDate)})}',
+                              ].join('\n'),
                               style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.brown.shade800,
+                                color: context.tintText(Colors.brown),
                                 height: 1.45,
                               ),
                             ),
@@ -739,8 +894,8 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 8,
                         ),
-                        title: const Text(
-                          'I have reviewed my booking details and agree to the Travel & Cancellation Terms.',
+                        title: Text(
+                          context.tr('booking.terms_checkbox'),
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -773,8 +928,8 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
                         : const Icon(Icons.check_circle_outline),
                     label: Text(
                       _isSubmitting
-                          ? 'Submitting Booking...'
-                          : 'Confirm & Generate Voucher',
+                          ? context.tr('booking.submitting')
+                          : context.tr('booking.confirm_generate'),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -791,6 +946,63 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
     );
   }
 
+  Widget _buildPlanOption({
+    required String title,
+    required String subtitle,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppTheme.primary.withAlpha(18)
+              : context.surfaceColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? AppTheme.primary : context.borderColor,
+            width: selected ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected ? Icons.radio_button_checked : Icons.radio_button_off,
+              color: selected ? AppTheme.primary : context.textFaint,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: selected ? AppTheme.primary : context.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 12, color: context.textMuted),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSummaryRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -801,7 +1013,7 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
             width: 118,
             child: Text(
               label,
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 13, color: context.textMuted),
             ),
           ),
           const SizedBox(width: 8),
@@ -809,10 +1021,10 @@ class _BookingReviewScreenState extends ConsumerState<BookingReviewScreen> {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppTheme.textPrimary,
+                color: context.textPrimary,
               ),
             ),
           ),

@@ -15,61 +15,134 @@ class AppTheme {
   static const Color textPrimary = Color(0xFF1D2A44);
   static const Color textSecondary = Color(0xFF6C757D);
 
-  static ThemeData get lightTheme {
-    final baseTextTheme = GoogleFonts.poppinsTextTheme();
+  // Dark palette
+  static const Color darkBackground = Color(0xFF0E1521);
+  static const Color darkSurface = Color(0xFF172131);
+  static const Color darkSurfaceHigh = Color(0xFF1F2B3E);
+  static const Color darkBorder = Color(0xFF2B384D);
+  static const Color darkTextPrimary = Color(0xFFE8EDF5);
+  static const Color darkTextSecondary = Color(0xFF9BA7BA);
+
+  /// Light theme (also used by the Admin Panel, which is always light).
+  static ThemeData get lightTheme => build(Brightness.light);
+
+  static ThemeData get darkTheme => build(Brightness.dark);
+
+  /// Builds the app theme. When [myanmar] is true a Myanmar-capable font is
+  /// used so Burmese text renders correctly on every platform.
+  static ThemeData build(Brightness brightness, {bool myanmar = false}) {
+    final isDark = brightness == Brightness.dark;
+    final bg = isDark ? darkBackground : background;
+    final surf = isDark ? darkSurface : surface;
+    final onSurface = isDark ? darkTextPrimary : textPrimary;
+    final onSurfaceMuted = isDark ? darkTextSecondary : textSecondary;
+    final border = isDark ? darkBorder : Colors.grey.shade200;
+
+    TextStyle font({
+      Color? color,
+      double? fontSize,
+      FontWeight? fontWeight,
+    }) {
+      return myanmar
+          ? GoogleFonts.notoSansMyanmar(
+              color: color,
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+            )
+          : GoogleFonts.poppins(
+              color: color,
+              fontSize: fontSize,
+              fontWeight: fontWeight,
+            );
+    }
+
+    final rawTextTheme = myanmar
+        ? GoogleFonts.notoSansMyanmarTextTheme()
+        : GoogleFonts.poppinsTextTheme();
+    final baseTextTheme = rawTextTheme.apply(
+      bodyColor: onSurface,
+      displayColor: onSurface,
+    );
+
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: primary,
+      brightness: brightness,
+      primary: primary,
+      secondary: secondary,
+      surface: surf,
+      error: error,
+    );
 
     return ThemeData(
       useMaterial3: true,
-      scaffoldBackgroundColor: background,
+      brightness: brightness,
+      scaffoldBackgroundColor: bg,
       primaryColor: primary,
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: primary,
-        primary: primary,
-        secondary: secondary,
-        surface: surface,
-        error: error,
-      ),
+      colorScheme: colorScheme,
+      dividerColor: border,
       textTheme: baseTextTheme.copyWith(
         headlineMedium: baseTextTheme.headlineMedium?.copyWith(
-          color: textPrimary,
+          color: onSurface,
           fontWeight: FontWeight.bold,
           letterSpacing: -0.5,
         ),
         titleLarge: baseTextTheme.titleLarge?.copyWith(
-          color: textPrimary,
+          color: onSurface,
           fontWeight: FontWeight.w700,
         ),
         titleMedium: baseTextTheme.titleMedium?.copyWith(
-          color: textPrimary,
+          color: onSurface,
           fontWeight: FontWeight.w600,
         ),
         bodyLarge: baseTextTheme.bodyLarge?.copyWith(
-          color: textPrimary,
+          color: onSurface,
         ),
         bodyMedium: baseTextTheme.bodyMedium?.copyWith(
-          color: textSecondary,
+          color: onSurfaceMuted,
         ),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: surface,
+        backgroundColor: surf,
+        foregroundColor: onSurface,
         elevation: 0,
         centerTitle: false,
         scrolledUnderElevation: 1,
-        iconTheme: const IconThemeData(color: textPrimary),
-        titleTextStyle: GoogleFonts.poppins(
-          color: textPrimary,
+        iconTheme: IconThemeData(color: onSurface),
+        titleTextStyle: font(
+          color: onSurface,
           fontSize: 20,
           fontWeight: FontWeight.bold,
         ),
       ),
       cardTheme: CardThemeData(
-        color: surface,
-        elevation: 2,
+        color: surf,
+        elevation: isDark ? 0 : 2,
         shadowColor: primary.withAlpha(25),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
+          side: isDark ? BorderSide(color: border) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: isDark ? darkSurfaceHigh : surf,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: isDark ? darkSurfaceHigh : surf,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: isDark ? darkSurfaceHigh : surf,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surf,
+        indicatorColor: primary.withAlpha(isDark ? 70 : 40),
+        labelTextStyle: WidgetStatePropertyAll(
+          font(fontSize: 12, fontWeight: FontWeight.w500, color: onSurface),
+        ),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: onSurfaceMuted,
+        textColor: onSurface,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
@@ -80,7 +153,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.poppins(
+          textStyle: font(
             fontWeight: FontWeight.w600,
             fontSize: 15,
           ),
@@ -88,15 +161,17 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: Colors.grey.shade50,
+        fillColor: isDark ? darkSurfaceHigh : Colors.grey.shade50,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade300),
+          borderSide: BorderSide(
+            color: isDark ? darkBorder : Colors.grey.shade300,
+          ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade200),
+          borderSide: BorderSide(color: border),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -106,7 +181,10 @@ class AppTheme {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: error),
         ),
-        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+        hintStyle: TextStyle(
+          color: isDark ? darkTextSecondary : Colors.grey.shade400,
+          fontSize: 14,
+        ),
       ),
     );
   }

@@ -7,8 +7,12 @@ import '../../../data/models/home_config_model.dart';
 import '../../../state/providers.dart';
 import '../../widgets/package_card.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/l10n/app_strings.dart';
+import '../../../core/theme/theme_colors.dart';
+import '../../widgets/agency_contact_sheet.dart';
 import '../catalog/subcategory_screen.dart';
 import '../catalog/package_detail_screen.dart';
+import '../catalog/popular_packages_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -18,6 +22,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
+  static const int _maxHomePopularPackages = 6;
   int _currentHeroIndex = 0;
 
   @override
@@ -52,17 +57,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Trip Booking Platform',
-              style: TextStyle(
+            Text(
+              context.tr('home.app_title'),
+              style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
                 color: AppTheme.primary,
               ),
             ),
             Text(
-              'Discover Myanmar with ease',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+              context.tr('home.tagline'),
+              style: TextStyle(fontSize: 12, color: context.textMuted),
             ),
           ],
         ),
@@ -73,7 +78,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               color: AppTheme.primary,
             ),
             onPressed: () => _showContactDialog(context),
-            tooltip: 'Contact Office',
+            tooltip: context.tr('home.contact_office'),
           ),
         ],
       ),
@@ -156,7 +161,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     homeConfig.welcomeSubtitle,
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: Colors.grey.shade700,
+                                      color: context.textMuted,
                                     ),
                                   ),
                                 ],
@@ -189,7 +194,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
-                              color: Colors.grey.shade600,
+                              color: context.textMuted,
                             ),
                           ),
                         ],
@@ -347,7 +352,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               borderRadius: BorderRadius.circular(4),
                               color: isSelected
                                   ? AppTheme.primary
-                                  : Colors.grey.shade300,
+                                  : context.borderColor,
                             ),
                           );
                         }).toList(),
@@ -365,7 +370,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Explore by Category',
+                            context.tr('home.explore_by_category'),
                             style: Theme.of(
                               context,
                             ).textTheme.titleLarge?.copyWith(fontSize: 18),
@@ -404,10 +409,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     vertical: 10,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Colors.white,
+                                    color: context.surfaceColor,
                                     borderRadius: BorderRadius.circular(26),
                                     border: Border.all(
-                                      color: Colors.grey.shade200,
+                                      color: context.borderColor,
                                     ),
                                     boxShadow: [
                                       BoxShadow(
@@ -435,10 +440,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       const SizedBox(width: 8),
                                       Text(
                                         cat.name,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.w600,
                                           fontSize: 13,
-                                          color: AppTheme.textPrimary,
+                                          color: context.textPrimary,
                                         ),
                                       ),
                                     ],
@@ -465,11 +470,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Popular Tour Packages',
+                            context.tr('home.popular_title'),
                             style: Theme.of(
                               context,
                             ).textTheme.titleLarge?.copyWith(fontSize: 18),
                           ),
+                          if ((featuredAsync.valueOrNull?.length ?? 0) >
+                              _maxHomePopularPackages)
+                            TextButton(
+                              onPressed: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const PopularPackagesScreen(),
+                                ),
+                              ),
+                              child: Text(context.tr('common.see_more')),
+                            ),
                         ],
                       ),
                     ),
@@ -478,7 +494,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: featuredAsync.when(
-                        data: (packages) {
+                        data: (allPackages) {
+                          final packages =
+                              allPackages.take(_maxHomePopularPackages).toList();
                           if (packages.isEmpty) {
                             return Container(
                               padding: const EdgeInsets.symmetric(
@@ -491,15 +509,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   Icon(
                                     Icons.star_outline_rounded,
                                     size: 48,
-                                    color: Colors.grey.shade400,
+                                    color: context.textFaint,
                                   ),
                                   const SizedBox(height: 12),
                                   Text(
-                                    'No popular packages featured yet.',
+                                    context.tr('home.no_popular'),
                                     style: TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.grey.shade700,
+                                      color: context.textMuted,
                                     ),
                                   ),
                                 ],
@@ -575,7 +593,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ),
                         error: (err, _) =>
-                            Center(child: Text('Error loading packages: $err')),
+                            Center(
+                              child: Text(
+                                context.tr('home.load_error', {'error': '$err'}),
+                              ),
+                            ),
                       ),
                     ),
 
@@ -595,7 +617,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 horizontal: 16,
                               ),
                               child: Text(
-                                'Our Sponsors & Partners',
+                                context.tr('home.sponsors_title'),
                                 style: Theme.of(
                                   context,
                                 ).textTheme.titleLarge?.copyWith(fontSize: 18),
@@ -677,9 +699,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                                 6,
                                                               ),
                                                         ),
-                                                        child: const Text(
-                                                          'SPONSORED',
-                                                          style: TextStyle(
+                                                        child: Text(
+                                                          context.tr('home.sponsored'),
+                                                          style: const TextStyle(
                                                             color: Colors.white,
                                                             fontSize: 9,
                                                             fontWeight:
@@ -703,14 +725,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                                   6,
                                                                 ),
                                                           ),
-                                                          child: const Row(
+                                                          child: Row(
                                                             mainAxisSize:
                                                                 MainAxisSize
                                                                     .min,
                                                             children: [
                                                               Text(
-                                                                'Visit',
-                                                                style: TextStyle(
+                                                                context.tr('home.visit'),
+                                                                style: const TextStyle(
                                                                   color: Colors
                                                                       .white,
                                                                   fontSize: 9,
@@ -719,10 +741,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                                           .w600,
                                                                 ),
                                                               ),
-                                                              SizedBox(
+                                                              const SizedBox(
                                                                 width: 3,
                                                               ),
-                                                              Icon(
+                                                              const Icon(
                                                                 Icons
                                                                     .open_in_new_rounded,
                                                                 size: 10,
@@ -910,13 +932,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       if (!launched && context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Could not open link: $uri')));
+        ).showSnackBar(
+          SnackBar(
+            content: Text(context.tr('home.link_error', {'uri': '$uri'})),
+          ),
+        );
       }
     } catch (e) {
       debugPrint('[HomeScreen] Failed to open sponsor link ($uri): $e');
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open link: $uri')),
+          SnackBar(
+            content: Text(context.tr('home.link_error', {'uri': '$uri'})),
+          ),
         );
       }
     }
@@ -933,44 +961,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _showContactDialog(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Contact Trip Agency',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const Divider(height: 24),
-              const ListTile(
-                leading: Icon(Icons.location_on, color: AppTheme.primary),
-                title: Text('Main Office'),
-                subtitle: Text(
-                  'No-135, Malar Myaing 8th St, Hlaing Township, Yangon',
-                ),
-              ),
-              const ListTile(
-                leading: Icon(Icons.phone, color: AppTheme.primary),
-                title: Text('Phone'),
-                subtitle: Text('(+95) 9-1234-5678'),
-              ),
-              const ListTile(
-                leading: Icon(Icons.email, color: AppTheme.primary),
-                title: Text('Email'),
-                subtitle: Text('contact@tripbookingplatform.com'),
-              ),
-            ],
-          ),
-        );
-      },
-    );
+    showAgencyContactSheet(context);
   }
 }

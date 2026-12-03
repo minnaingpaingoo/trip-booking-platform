@@ -6,6 +6,8 @@ import '../models/car_price_model.dart';
 import '../models/trip_date_model.dart';
 import '../models/advertisement_model.dart';
 import '../models/home_config_model.dart';
+import '../models/hotel_model.dart';
+import '../models/vehicle_model.dart';
 import '../services/cloudinary_storage_service.dart';
 import '../services/firestore_catalog_service.dart';
 
@@ -541,6 +543,9 @@ class PackageRepository {
       noOfDays: package.noOfDays,
       categoryName: package.categoryName,
       isPopular: package.isPopular,
+      hotelIds: package.hotelIds,
+      defaultHotelId: package.defaultHotelId,
+      defaultVehicleId: package.defaultVehicleId,
     );
 
     if (FirestoreCatalogService.isAvailable) {
@@ -695,8 +700,12 @@ class PackageRepository {
     return true;
   }
 
-  /// Trip Date: Create in Cloud Firestore
-  Future<bool> createTripDate(int packageId, String departureDate) async {
+  /// Trip Date: Create in Cloud Firestore (optionally linked to an Express Vehicle)
+  Future<TripDateModel> createTripDate(
+    int packageId,
+    String departureDate, {
+    VehicleModel? vehicle,
+  }) async {
     final nextId = await _firestoreService.nextId(
       FirestoreCatalogService.tripDatesCollection,
     );
@@ -704,6 +713,21 @@ class PackageRepository {
       id: nextId,
       packageId: packageId,
       departureDate: departureDate,
+      vehicleId: vehicle?.id,
+      vehicleName: vehicle?.name,
+      seatLayout: vehicle?.supportsSeatSelection == true
+          ? vehicle!.seatLayout
+          : null,
+      seatRows: vehicle?.supportsSeatSelection == true
+          ? vehicle!.seatRows
+          : null,
+      hasBackRowBench: vehicle?.supportsSeatSelection == true
+          ? vehicle!.hasBackRowBench
+          : false,
+      seatCapacity: vehicle?.computedSeatCapacity,
+      blockedSeats: vehicle?.supportsSeatSelection == true
+          ? List<String>.from(vehicle!.blockedSeats)
+          : const [],
     );
 
     if (FirestoreCatalogService.isAvailable) {
@@ -712,7 +736,88 @@ class PackageRepository {
 
     _fallbackTripDates.removeWhere((d) => d.id == created.id);
     _fallbackTripDates.add(created);
-    return true;
+    return created;
+  }
+
+  /// Trip Date: Assign or change Express Vehicle on an existing scheduled departure
+  Future<TripDateModel> updateTripDateVehicle(
+    TripDateModel tripDate,
+    VehicleModel? vehicle,
+  ) async {
+    final updated = vehicle == null
+        ? tripDate.copyWith(clearVehicle: true)
+        : tripDate.copyWith(
+            vehicleId: vehicle.id,
+            vehicleName: vehicle.name,
+            seatLayout:
+                vehicle.supportsSeatSelection ? vehicle.seatLayout : null,
+            seatRows: vehicle.supportsSeatSelection ? vehicle.seatRows : null,
+            hasBackRowBench: vehicle.supportsSeatSelection
+                ? vehicle.hasBackRowBench
+                : false,
+            seatCapacity: vehicle.computedSeatCapacity,
+            blockedSeats: tripDate.blockedSeats.isNotEmpty
+                ? tripDate.blockedSeats
+                : List<String>.from(vehicle.blockedSeats),
+          );
+
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertTripDate(updated);
+    }
+
+    final idx = _fallbackTripDates.indexWhere((d) => d.id == updated.id);
+    if (idx != -1) {
+      _fallbackTripDates[idx] = updated;
+    }
+    return updated;
+  }
+
+  /// Trip Date: Live stream of scheduled dates for [packageId]
+  Stream<List<TripDateModel>> watchTripDates(int packageId) async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        await for (final list in _firestoreService.watchTripDates(packageId)) {
+          yield list;
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchTripDates Firestore error: $e');
+      }
+    }
+    yield await getTripDates(packageId);
+  }
+
+  /// Trip Date: Live stream of a single scheduled date (real-time seat availability)
+  Stream<TripDateModel?> watchTripDate(int tripDateId) async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        await for (final date in _firestoreService.watchTripDate(tripDateId)) {
+          yield date;
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchTripDate Firestore error: $e');
+      }
+    }
+    final match = _fallbackTripDates
+        .cast<TripDateModel?>()
+        .firstWhere((d) => d?.id == tripDateId, orElse: () => null);
+    yield match;
+  }
+
+  /// Trip Date: Admin toggle guide/maintenance blocked seat
+  Future<void> toggleTripDateBlockedSeat({
+    required int tripDateId,
+    required String seatCode,
+    required bool blocked,
+  }) async {
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.toggleTripDateBlockedSeat(
+        tripDateId: tripDateId,
+        seatCode: seatCode,
+        blocked: blocked,
+      );
+    }
   }
 
   /// Trip Date: Delete from Cloud Firestore
@@ -721,6 +826,184 @@ class PackageRepository {
       await _firestoreService.deleteTripDate(id);
     }
     _fallbackTripDates.removeWhere((d) => d.id == id);
+    return true;
+  }
+
+  // ==========================================
+  // Vehicles Master Fleet CRUD
+  // ==========================================
+  static final List<VehicleModel> _fallbackVehicles =
+      List<VehicleModel>.from(VehicleModel.defaultFleet());
+
+  Future<List<VehicleModel>> getVehicles() async {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        final list = await _firestoreService.getVehicles();
+        return list;
+      } catch (e) {
+        debugPrint('[PackageRepository] getVehicles Firestore error: $e');
+      }
+    }
+    return List.from(_fallbackVehicles);
+  }
+
+  Stream<List<VehicleModel>> watchVehicles() async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        await for (final list in _firestoreService.watchVehicles()) {
+          yield list;
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchVehicles Firestore error: $e');
+      }
+    }
+    yield List.from(_fallbackVehicles);
+  }
+
+  Future<VehicleModel> createVehicle(VehicleModel vehicle) async {
+    final nextId = vehicle.id > 0
+        ? vehicle.id
+        : await _firestoreService.nextId(
+            FirestoreCatalogService.vehiclesCollection,
+          );
+    final created = vehicle.copyWith(id: nextId);
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertVehicle(created);
+    }
+    _fallbackVehicles.removeWhere((v) => v.id == created.id);
+    _fallbackVehicles.add(created);
+    return created;
+  }
+
+  Future<bool> updateVehicle(VehicleModel vehicle) async {
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertVehicle(vehicle);
+    }
+    final idx = _fallbackVehicles.indexWhere((v) => v.id == vehicle.id);
+    if (idx != -1) {
+      _fallbackVehicles[idx] = vehicle;
+    }
+    return true;
+  }
+
+  Future<bool> deleteVehicle(int id) async {
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.deleteVehicle(id);
+    }
+    _fallbackVehicles.removeWhere((v) => v.id == id);
+    return true;
+  }
+
+  Future<void> seedDefaultVehicles() async {
+    for (final v in VehicleModel.defaultFleet()) {
+      if (FirestoreCatalogService.isAvailable) {
+        await _firestoreService.upsertVehicle(v);
+      }
+    }
+  }
+
+  // ==========================================
+  // Partner Hotels Directory CRUD
+  // ==========================================
+  static final List<HotelModel> _fallbackHotels = [];
+
+  Future<List<HotelModel>> getHotels() async {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        final list = await _firestoreService.getHotels();
+        return list;
+      } catch (e) {
+        debugPrint('[PackageRepository] getHotels Firestore error: $e');
+      }
+    }
+    return List.from(_fallbackHotels);
+  }
+
+  Stream<List<HotelModel>> watchHotels() async* {
+    if (FirestoreCatalogService.isAvailable) {
+      try {
+        await for (final list in _firestoreService.watchHotels()) {
+          yield list;
+        }
+        return;
+      } catch (e) {
+        debugPrint('[PackageRepository] watchHotels Firestore error: $e');
+      }
+    }
+    yield List.from(_fallbackHotels);
+  }
+
+  /// Resolves active partner hotels selectable for [package]:
+  /// - If `package.hotelIds` is non-empty, returns matching active hotels (default hotel first).
+  /// - Otherwise falls back to active hotels tagged with `package.subcategoryId`.
+  Future<List<HotelModel>> getHotelsForPackage(PackageModel package) async {
+    final all = await getHotels();
+    return filterHotelsForPackage(all, package);
+  }
+
+  static List<HotelModel> filterHotelsForPackage(
+    List<HotelModel> allHotels,
+    PackageModel package,
+  ) {
+    final active = allHotels.where((h) => h.isActive).toList();
+    List<HotelModel> matched;
+    if (package.hotelIds.isNotEmpty) {
+      final allowed = package.hotelIds.toSet();
+      matched = active.where((h) => allowed.contains(h.id)).toList();
+    } else {
+      matched = active
+          .where((h) => h.subcategoryId != null && h.subcategoryId == package.subcategoryId)
+          .toList();
+    }
+
+    matched.sort((a, b) {
+      if (package.defaultHotelId != null) {
+        if (a.id == package.defaultHotelId && b.id != package.defaultHotelId) {
+          return -1;
+        }
+        if (b.id == package.defaultHotelId && a.id != package.defaultHotelId) {
+          return 1;
+        }
+      }
+      final priceCmp = a.extraPrice.compareTo(b.extraPrice);
+      if (priceCmp != 0) return priceCmp;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return matched;
+  }
+
+  Future<HotelModel> createHotel(HotelModel hotel) async {
+    final nextId = hotel.id > 0
+        ? hotel.id
+        : await _firestoreService.nextId(
+            FirestoreCatalogService.hotelsCollection,
+          );
+    final created = hotel.copyWith(id: nextId);
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertHotel(created);
+    }
+    _fallbackHotels.removeWhere((h) => h.id == created.id);
+    _fallbackHotels.add(created);
+    return created;
+  }
+
+  Future<bool> updateHotel(HotelModel hotel) async {
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.upsertHotel(hotel);
+    }
+    final idx = _fallbackHotels.indexWhere((h) => h.id == hotel.id);
+    if (idx != -1) {
+      _fallbackHotels[idx] = hotel;
+    }
+    return true;
+  }
+
+  Future<bool> deleteHotel(int id) async {
+    if (FirestoreCatalogService.isAvailable) {
+      await _firestoreService.deleteHotel(id);
+    }
+    _fallbackHotels.removeWhere((h) => h.id == id);
     return true;
   }
 

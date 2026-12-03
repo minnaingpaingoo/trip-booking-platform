@@ -5,6 +5,8 @@ import '../../../data/models/subcategory_model.dart';
 import '../../../data/models/package_model.dart';
 import '../../../state/providers.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_colors.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../widgets/package_card.dart';
 import 'package_detail_screen.dart';
 
@@ -62,16 +64,15 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
     final isWide = MediaQuery.of(context).size.width > 500;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         elevation: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: AppTheme.textPrimary,
+        backgroundColor: context.surfaceColor,
+        foregroundColor: context.textPrimary,
         centerTitle: false,
         title: categoriesAsync.when(
           data: (categories) {
             return PopupMenuButton<CategoryModel>(
-              tooltip: 'Switch Category',
+              tooltip: context.tr('catalog.sub.switch_category'),
               offset: const Offset(0, 48),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               onSelected: (newCat) {
@@ -90,10 +91,10 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
                   Flexible(
                     child: Text(
                       _currentCategory.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.textPrimary,
+                        color: context.textPrimary,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -111,14 +112,14 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
                       Icon(
                         isSelected ? Icons.check_circle : Icons.circle_outlined,
                         size: 18,
-                        color: isSelected ? AppTheme.primary : Colors.grey,
+                        color: isSelected ? AppTheme.primary : context.textFaint,
                       ),
                       const SizedBox(width: 10),
                       Text(
                         cat.name,
                         style: TextStyle(
                           fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                          color: isSelected ? AppTheme.primary : AppTheme.textPrimary,
+                          color: isSelected ? AppTheme.primary : context.textPrimary,
                         ),
                       ),
                     ],
@@ -135,28 +136,28 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
         ),
         actions: [
           PopupMenuButton<String>(
-            icon: const Icon(Icons.sort, color: AppTheme.textPrimary),
-            tooltip: 'Sort Packages',
+            icon: Icon(Icons.sort, color: context.textPrimary),
+            tooltip: context.tr('catalog.sub.sort_tooltip'),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
             onSelected: (val) => setState(() => _sortBy = val),
             itemBuilder: (context) => [
-              _buildSortItem('recommended', 'Recommended', Icons.auto_awesome),
-              _buildSortItem('price_asc', 'Price: Low to High', Icons.arrow_upward),
-              _buildSortItem('price_desc', 'Price: High to Low', Icons.arrow_downward),
-              _buildSortItem('days', 'Duration (Days)', Icons.schedule),
+              _buildSortItem('recommended', context.tr('catalog.sub.sort_recommended'), Icons.auto_awesome),
+              _buildSortItem('price_asc', context.tr('catalog.sub.sort_price_asc'), Icons.arrow_upward),
+              _buildSortItem('price_desc', context.tr('catalog.sub.sort_price_desc'), Icons.arrow_downward),
+              _buildSortItem('days', context.tr('catalog.sub.sort_days'), Icons.schedule),
             ],
           ),
           const SizedBox(width: 8),
         ],
       ),
       body: subcategoriesAsync.when(
-        loading: () => const Center(
+        loading: () => Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text('Loading destinations...', style: TextStyle(color: Colors.grey)),
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(context.tr('catalog.sub.loading_destinations'), style: TextStyle(color: context.textFaint)),
             ],
           ),
         ),
@@ -168,11 +169,11 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
               children: [
                 const Icon(Icons.error_outline, size: 48, color: Colors.red),
                 const SizedBox(height: 12),
-                Text('Error loading destinations: $err', textAlign: TextAlign.center),
+                Text(context.tr('catalog.sub.error_destinations', {'error': '$err'}), textAlign: TextAlign.center),
                 const SizedBox(height: 16),
                 ElevatedButton(
                   onPressed: () => ref.invalidate(subcategoriesProvider(_currentCategory.id)),
-                  child: const Text('Retry'),
+                  child: Text(context.tr('catalog.sub.retry')),
                 ),
               ],
             ),
@@ -181,9 +182,9 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
         data: (subcategories) {
           final allTab = SubcategoryModel(
             id: _allSubcategoryId,
-            name: 'All',
+            name: context.tr('catalog.sub.all'),
             categoryId: _currentCategory.id,
-            detail: 'All tours in ${_currentCategory.name}',
+            detail: context.tr('catalog.sub.all_detail', {'category': _currentCategory.name}),
           );
           final tabItems = <SubcategoryModel>[allTab, ...subcategories];
 
@@ -207,7 +208,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
               Container(
                 width: double.infinity,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.surfaceColor,
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withAlpha(12),
@@ -276,13 +277,13 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
       value: value,
       child: Row(
         children: [
-          Icon(icon, size: 18, color: isSelected ? AppTheme.primary : Colors.grey),
+          Icon(icon, size: 18, color: isSelected ? AppTheme.primary : context.textFaint),
           const SizedBox(width: 10),
           Text(
             label,
             style: TextStyle(
               fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-              color: isSelected ? AppTheme.primary : AppTheme.textPrimary,
+              color: isSelected ? AppTheme.primary : context.textPrimary,
             ),
           ),
         ],
@@ -313,10 +314,10 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
                     end: Alignment.bottomRight,
                   )
                 : null,
-            color: isSelected ? null : Colors.grey.shade100,
+            color: isSelected ? null : context.subtleFill,
             borderRadius: BorderRadius.circular(24),
             border: Border.all(
-              color: isSelected ? Colors.transparent : Colors.grey.shade300,
+              color: isSelected ? Colors.transparent : context.borderColor,
               width: 1,
             ),
             boxShadow: isSelected
@@ -337,13 +338,13 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
                     ? Icons.apps_rounded
                     : (isSelected ? Icons.place : Icons.place_outlined),
                 size: 15,
-                color: isSelected ? Colors.white : Colors.grey.shade700,
+                color: isSelected ? Colors.white : context.textMuted,
               ),
               const SizedBox(width: 6),
               Text(
-                sub.name,
+                isAllTab ? context.tr('catalog.sub.all') : sub.name,
                 style: TextStyle(
-                  color: isSelected ? Colors.white : AppTheme.textPrimary,
+                  color: isSelected ? Colors.white : context.textPrimary,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                   fontSize: 13,
                 ),
@@ -361,18 +362,35 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
     required int packageCount,
     required int destinationCount,
   }) {
-    final pkgWord = packageCount == 1 ? 'tour package' : 'tour packages';
-    final destWord = destinationCount == 1 ? 'destination' : 'destinations';
+    final pkgWord = context.tr(packageCount == 1 ? 'catalog.sub.tour_package' : 'catalog.sub.tour_packages');
+    final destWord = context.tr(destinationCount == 1 ? 'catalog.sub.destination' : 'catalog.sub.destinations');
 
     String bannerText;
     if (isAllSelected) {
       bannerText = destinationCount > 0
-          ? 'All $packageCount $pkgWord in ${_currentCategory.name} ($destinationCount $destWord)'
-          : 'All $packageCount $pkgWord in ${_currentCategory.name}';
+          ? context.tr('catalog.sub.banner_all_dest', {
+              'count': '$packageCount',
+              'pkg': pkgWord,
+              'category': _currentCategory.name,
+              'dest_count': '$destinationCount',
+              'dest': destWord,
+            })
+          : context.tr('catalog.sub.banner_all', {
+              'count': '$packageCount',
+              'pkg': pkgWord,
+              'category': _currentCategory.name,
+            });
     } else if (detail != null && detail.trim().isNotEmpty) {
-      bannerText = '${detail.trim()} • $packageCount $pkgWord';
+      bannerText = context.tr('catalog.sub.banner_detail', {
+        'detail': detail.trim(),
+        'count': '$packageCount',
+        'pkg': pkgWord,
+      });
     } else {
-      bannerText = '$packageCount $pkgWord';
+      bannerText = context.tr('catalog.sub.banner_count', {
+        'count': '$packageCount',
+        'pkg': pkgWord,
+      });
     }
 
     return Container(
@@ -390,10 +408,10 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
           Expanded(
             child: Text(
               bannerText,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: AppTheme.primaryDark,
+                color: context.isDark ? context.textPrimary : AppTheme.primaryDark,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -434,12 +452,12 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
             children: [
               const Icon(Icons.wifi_off_rounded, size: 48, color: Colors.orange),
               const SizedBox(height: 12),
-              Text('Failed to load packages: $err', textAlign: TextAlign.center),
+              Text(context.tr('catalog.sub.failed_packages', {'error': '$err'}), textAlign: TextAlign.center),
               const SizedBox(height: 16),
               ElevatedButton.icon(
                 onPressed: invalidateActivePackages,
                 icon: const Icon(Icons.refresh, size: 18),
-                label: const Text('Try Again'),
+                label: Text(context.tr('common.retry')),
               ),
             ],
           ),
@@ -485,7 +503,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
                         Container(
                           padding: const EdgeInsets.all(20),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: context.surfaceColor,
                             shape: BoxShape.circle,
                             boxShadow: [
                               BoxShadow(
@@ -495,22 +513,22 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
                               ),
                             ],
                           ),
-                          child: Icon(Icons.luggage_outlined, size: 54, color: Colors.grey.shade400),
+                          child: Icon(Icons.luggage_outlined, size: 54, color: context.textFaint),
                         ),
                         const SizedBox(height: 20),
                         Text(
-                          'No Tours Found for "$selectedSubcategoryName"',
-                          style: const TextStyle(
+                          context.tr('catalog.sub.no_tours', {'name': selectedSubcategoryName}),
+                          style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.textPrimary,
+                            color: context.textPrimary,
                           ),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'New seasonal packages for this destination are coming soon.\nCheck out another tab above!',
-                          style: TextStyle(color: Colors.grey.shade600, fontSize: 13, height: 1.4),
+                          context.tr('catalog.sub.no_tours_desc'),
+                          style: TextStyle(color: context.textMuted, fontSize: 13, height: 1.4),
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -589,8 +607,8 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
               ),
               const SizedBox(width: 8),
               Text(
-                'Fetching tours for $destinationName...',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontStyle: FontStyle.italic),
+                context.tr('catalog.sub.fetching', {'name': destinationName}),
+                style: TextStyle(fontSize: 12, color: context.textMuted, fontStyle: FontStyle.italic),
               ),
             ],
           ),
@@ -634,7 +652,7 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
           Container(
             height: 160,
             decoration: BoxDecoration(
-              color: Colors.grey.shade200,
+              color: context.borderColor,
               borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
             ),
           ),
@@ -643,19 +661,19 @@ class _SubcategoryScreenState extends ConsumerState<SubcategoryScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(height: 16, width: 180, color: Colors.grey.shade200),
+                Container(height: 16, width: 180, color: context.borderColor),
                 const SizedBox(height: 8),
-                Container(height: 12, width: double.infinity, color: Colors.grey.shade100),
+                Container(height: 12, width: double.infinity, color: context.subtleFill),
                 const SizedBox(height: 14),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Container(height: 18, width: 100, color: Colors.grey.shade200),
+                    Container(height: 18, width: 100, color: context.borderColor),
                     Container(
                       height: 32,
                       width: 90,
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade200,
+                        color: context.borderColor,
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),

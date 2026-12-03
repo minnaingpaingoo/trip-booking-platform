@@ -81,6 +81,15 @@ class HomeConfigModel {
   final bool showSponsorsSection;
   final String appVersion;
   final String developedBy;
+  final String agencyName;
+  final String agencyAddress;
+  final String agencyPhone;
+  final String agencyEmail;
+
+  /// Global advance payment (deposit) settings. Packages can override the amount.
+  final bool advancePaymentEnabled;
+  final int advanceAmount;
+  final int balanceDueDaysBefore;
   final List<HeroSlideModel> heroSlides;
 
   const HomeConfigModel({
@@ -94,6 +103,13 @@ class HomeConfigModel {
     required this.showSponsorsSection,
     required this.appVersion,
     required this.developedBy,
+    required this.agencyName,
+    required this.agencyAddress,
+    required this.agencyPhone,
+    required this.agencyEmail,
+    this.advancePaymentEnabled = false,
+    this.advanceAmount = 50000,
+    this.balanceDueDaysBefore = 7,
     required this.heroSlides,
   });
 
@@ -150,8 +166,15 @@ class HomeConfigModel {
       showCategoriesSection: true,
       showPopularPackagesSection: true,
       showSponsorsSection: true,
-      appVersion: '1.0.0',
-      developedBy: 'Naing Paing Oo',
+      appVersion: '1.0.0 (1)',
+      developedBy: 'Min Naing Paing Oo',
+      agencyName: 'Trip Booking Platform',
+      agencyAddress: 'No-135, Malar Myaing 8th St, Hlaing Township, Yangon',
+      agencyPhone: '(+95) 9-1234-5678',
+      agencyEmail: 'contact@tripbookingplatform.com',
+      advancePaymentEnabled: false,
+      advanceAmount: 50000,
+      balanceDueDaysBefore: 7,
       heroSlides: defaultHeroSlides,
     );
   }
@@ -167,6 +190,13 @@ class HomeConfigModel {
     bool? showSponsorsSection,
     String? appVersion,
     String? developedBy,
+    String? agencyName,
+    String? agencyAddress,
+    String? agencyPhone,
+    String? agencyEmail,
+    bool? advancePaymentEnabled,
+    int? advanceAmount,
+    int? balanceDueDaysBefore,
     List<HeroSlideModel>? heroSlides,
   }) {
     return HomeConfigModel(
@@ -182,6 +212,14 @@ class HomeConfigModel {
       showSponsorsSection: showSponsorsSection ?? this.showSponsorsSection,
       appVersion: appVersion ?? this.appVersion,
       developedBy: developedBy ?? this.developedBy,
+      agencyName: agencyName ?? this.agencyName,
+      agencyAddress: agencyAddress ?? this.agencyAddress,
+      agencyPhone: agencyPhone ?? this.agencyPhone,
+      agencyEmail: agencyEmail ?? this.agencyEmail,
+      advancePaymentEnabled:
+          advancePaymentEnabled ?? this.advancePaymentEnabled,
+      advanceAmount: advanceAmount ?? this.advanceAmount,
+      balanceDueDaysBefore: balanceDueDaysBefore ?? this.balanceDueDaysBefore,
       heroSlides: heroSlides ?? this.heroSlides,
     );
   }
@@ -195,6 +233,14 @@ class HomeConfigModel {
       if (lower == 'false' || lower == '0') return false;
     }
     return fallback;
+  }
+
+  static int _parsePositiveInt(dynamic value, int fallback) {
+    int? parsed;
+    if (value is int) parsed = value;
+    if (value is num) parsed = value.toInt();
+    if (value is String) parsed = int.tryParse(value.trim());
+    return (parsed != null && parsed >= 0) ? parsed : fallback;
   }
 
   factory HomeConfigModel.fromJson(Map<String, dynamic>? json) {
@@ -235,6 +281,14 @@ class HomeConfigModel {
         ?.toString()
         .trim();
 
+    String pick(List<String> keys, String fallback) {
+      for (final k in keys) {
+        final v = json[k]?.toString().trim();
+        if (v != null && v.isNotEmpty) return v;
+      }
+      return fallback;
+    }
+
     return HomeConfigModel(
       showWelcomeBanner: _parseBool(
         json['show_welcome_banner'] ?? json['showWelcomeBanner'],
@@ -273,6 +327,23 @@ class HomeConfigModel {
       developedBy: (rawDevelopedBy != null && rawDevelopedBy.isNotEmpty)
           ? rawDevelopedBy
           : base.developedBy,
+      agencyName: pick(['agency_name', 'agencyName'], base.agencyName),
+      agencyAddress:
+          pick(['agency_address', 'agencyAddress'], base.agencyAddress),
+      agencyPhone: pick(['agency_phone', 'agencyPhone'], base.agencyPhone),
+      agencyEmail: pick(['agency_email', 'agencyEmail'], base.agencyEmail),
+      advancePaymentEnabled: _parseBool(
+        json['advance_payment_enabled'] ?? json['advancePaymentEnabled'],
+        fallback: base.advancePaymentEnabled,
+      ),
+      advanceAmount: _parsePositiveInt(
+        json['advance_amount'] ?? json['advanceAmount'],
+        base.advanceAmount,
+      ),
+      balanceDueDaysBefore: _parsePositiveInt(
+        json['balance_due_days_before'] ?? json['balanceDueDaysBefore'],
+        base.balanceDueDaysBefore,
+      ),
       heroSlides: parsedSlides,
     );
   }
@@ -289,6 +360,13 @@ class HomeConfigModel {
       'show_sponsors_section': showSponsorsSection,
       'app_version': appVersion,
       'developed_by': developedBy,
+      'agency_name': agencyName,
+      'agency_address': agencyAddress,
+      'agency_phone': agencyPhone,
+      'agency_email': agencyEmail,
+      'advance_payment_enabled': advancePaymentEnabled,
+      'advance_amount': advanceAmount,
+      'balance_due_days_before': balanceDueDaysBefore,
       'hero_slides': heroSlides.map((s) => s.toJson()).toList(),
     };
   }

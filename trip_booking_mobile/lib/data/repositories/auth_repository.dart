@@ -357,8 +357,12 @@ class AuthRepository {
     _cachedProfile = const {};
   }
 
-  /// Update user profile data (name, phone)
-  Future<void> updateProfile({String? name, String? phone}) async {
+  /// Update user profile data (name, phone, photo URL)
+  Future<void> updateProfile({
+    String? name,
+    String? phone,
+    String? photoUrl,
+  }) async {
     final user = currentUser;
     if (_auth == null || user == null) {
       throw Exception('No active user session to update.');
@@ -366,6 +370,11 @@ class AuthRepository {
 
     if (name != null && name.trim().isNotEmpty) {
       await user.updateDisplayName(name.trim());
+      await user.reload();
+    }
+
+    if (photoUrl != null && photoUrl.trim().isNotEmpty) {
+      await user.updatePhotoURL(photoUrl.trim());
       await user.reload();
     }
 

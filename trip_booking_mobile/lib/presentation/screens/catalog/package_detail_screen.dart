@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:carousel_slider/carousel_slider.dart';
+import '../../../data/models/hotel_model.dart';
 import '../../../data/models/package_model.dart';
+import '../../../data/repositories/package_repository.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/theme_colors.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../state/providers.dart';
 import '../booking/booking_screen.dart';
@@ -26,14 +30,14 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
       showDialog(
         context: context,
         builder: (dialogCtx) => AlertDialog(
-          title: const Text('Login Required'),
-          content: const Text(
-            'You must login first to book this travel package.',
+          title: Text(context.tr('catalog.detail.login_required')),
+          content: Text(
+            context.tr('catalog.detail.login_required_msg'),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Cancel'),
+              child: Text(context.tr('common.cancel')),
             ),
             ElevatedButton(
               onPressed: () {
@@ -45,7 +49,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                   ),
                 );
               },
-              child: const Text('Login Now'),
+              child: Text(context.tr('catalog.detail.login_now')),
             ),
           ],
         ),
@@ -98,7 +102,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
     required double screenWidth,
     required double screenHeight,
   }) {
-    final categoryName = pkg.resolvedCategoryName ?? 'Tour';
+    final categoryName = pkg.resolvedCategoryName ?? context.tr('catalog.detail.tour');
     final isPhoneLandscape = isLandscape && screenHeight < 550;
     final isTabletPortrait = !isLandscape && screenWidth < 950;
 
@@ -110,20 +114,19 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
             : const EdgeInsets.symmetric(horizontal: 28, vertical: 24));
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
         toolbarHeight: isPhoneLandscape ? 48.0 : kToolbarHeight,
-        backgroundColor: Colors.white,
+        backgroundColor: context.surfaceColor,
         elevation: 0.5,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppTheme.textPrimary),
+          icon: Icon(Icons.arrow_back, color: context.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
-          tooltip: 'Back to packages',
+          tooltip: context.tr('catalog.detail.back_to_packages'),
         ),
         title: Text(
           pkg.name,
           style: TextStyle(
-            color: AppTheme.textPrimary,
+            color: context.textPrimary,
             fontSize: isPhoneLandscape ? 16 : 18,
             fontWeight: FontWeight.bold,
           ),
@@ -138,19 +141,19 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
               ),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: Colors.amber.shade100,
+                color: context.tintBg(Colors.amber),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.amber.shade400),
+                border: Border.all(color: context.tintBorder(Colors.amber)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.star, size: 13, color: Colors.amber.shade900),
+                  Icon(Icons.star, size: 13, color: context.tintText(Colors.amber)),
                   const SizedBox(width: 4),
                   Text(
-                    'POPULAR TOUR',
+                    context.tr('catalog.detail.popular_tour'),
                     style: TextStyle(
-                      color: Colors.amber.shade900,
+                      color: context.tintText(Colors.amber),
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
                     ),
@@ -184,7 +187,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                             const Icon(Icons.access_time, size: 13, color: AppTheme.primary),
                             const SizedBox(width: 4),
                             Text(
-                              '${pkg.noOfDays} Days',
+                              context.tr('catalog.detail.days', {'days': '${pkg.noOfDays}'}),
                               style: const TextStyle(
                                 color: AppTheme.primary,
                                 fontWeight: FontWeight.bold,
@@ -221,10 +224,10 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                       Expanded(
                         child: Text(
                           pkg.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.textPrimary,
+                            color: context.textPrimary,
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -247,7 +250,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                             const Icon(Icons.access_time, size: 15, color: AppTheme.primary),
                             const SizedBox(width: 6),
                             Text(
-                              '${pkg.noOfDays} Days Trip',
+                              context.tr('catalog.detail.days_trip', {'days': '${pkg.noOfDays}'}),
                               style: const TextStyle(
                                 color: AppTheme.primary,
                                 fontWeight: FontWeight.bold,
@@ -288,7 +291,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                     style: TextStyle(
                       fontSize: isTabletPortrait ? 24 : 28,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
+                      color: context.textPrimary,
                       letterSpacing: -0.5,
                     ),
                   ),
@@ -315,7 +318,10 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                           if (pkg.isFamilyTour) ...[
                             SizedBox(height: isPhoneLandscape ? 14 : 24),
                             _buildFamilyVehicleBanner(isCompact: isPhoneLandscape),
+                          ] else ...[
+                            _buildExpressBannerIfAvailable(pkg, isCompact: isPhoneLandscape),
                           ],
+                          _buildPartnerHotelsSection(pkg, isCompact: isPhoneLandscape),
                           SizedBox(height: isPhoneLandscape ? 14 : 24),
                           _buildTripDetailsCard(pkg, isCompact: isPhoneLandscape),
                         ],
@@ -396,7 +402,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) return child;
                           return Container(
-                            color: Colors.grey.shade200,
+                            color: context.borderColor,
                             child: const Center(
                               child: SizedBox(
                                 width: 28,
@@ -422,7 +428,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                         loadingBuilder: (context, child, loadingProgress) {
                           if (loadingProgress == null) return child;
                           return Container(
-                            color: Colors.grey.shade200,
+                            color: context.borderColor,
                             child: const Center(
                               child: SizedBox(
                                 width: 36,
@@ -532,7 +538,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(isPhoneLandscape ? 6 : 10),
                       border: Border.all(
-                        color: isSelected ? AppTheme.primary : Colors.grey.shade300,
+                        color: isSelected ? AppTheme.primary : context.borderColor,
                         width: isSelected ? 2.5 : 1,
                       ),
                       boxShadow: isSelected
@@ -551,7 +557,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                         photos[index],
                         fit: BoxFit.cover,
                         errorBuilder: (context, error, stackTrace) => Container(
-                          color: Colors.grey.shade300,
+                          color: context.borderColor,
                           child: const Icon(Icons.landscape, size: 20, color: Colors.grey),
                         ),
                       ),
@@ -574,9 +580,9 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
     return Container(
       padding: EdgeInsets.all(isPhoneLandscape ? 14 : (isTablet ? 18 : 24)),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.blue.shade100, width: 1.2),
+        border: Border.all(color: context.tintBorder(Colors.blue), width: 1.2),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withAlpha(12),
@@ -593,11 +599,11 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Price Per Tourist',
+                context.tr('catalog.detail.price_per_tourist'),
                 style: TextStyle(
                   fontSize: isPhoneLandscape ? 11 : 12,
                   fontWeight: FontWeight.w600,
-                  color: Colors.grey.shade600,
+                  color: context.textMuted,
                   letterSpacing: 0.3,
                 ),
               ),
@@ -620,10 +626,10 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      '/ tourist',
+                      context.tr('catalog.detail.per_tourist'),
                       style: TextStyle(
                         fontSize: isPhoneLandscape ? 13 : 14,
-                        color: Colors.grey.shade600,
+                        color: context.textMuted,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -634,17 +640,17 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'All taxes, guide fees & transportation included',
-            style: TextStyle(fontSize: isPhoneLandscape ? 11 : 12, color: Colors.grey.shade600),
+            context.tr('catalog.detail.taxes_included'),
+            style: TextStyle(fontSize: isPhoneLandscape ? 11 : 12, color: context.textMuted),
           ),
           Divider(height: isPhoneLandscape ? 18 : 28),
 
           // Perks list
-          _buildCheckRow('Instant reservation confirmation'),
-          _buildCheckRow('Professional licensed guide'),
-          _buildCheckRow('Free hotel pickup & drop-off included'),
+          _buildCheckRow(context.tr('catalog.detail.perk_instant')),
+          _buildCheckRow(context.tr('catalog.detail.perk_guide')),
+          _buildCheckRow(context.tr('catalog.detail.perk_pickup')),
           if (!isPhoneLandscape)
-            _buildCheckRow('Flexible departure dates available'),
+            _buildCheckRow(context.tr('catalog.detail.perk_flexible')),
 
           SizedBox(height: isPhoneLandscape ? 14 : 24),
 
@@ -653,7 +659,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
             onPressed: _handleBookNow,
             icon: Icon(Icons.bookmark_add, size: isPhoneLandscape ? 18 : 22),
             label: Text(
-              'Book This Tour Now',
+              context.tr('catalog.detail.book_this_tour_now'),
               style: TextStyle(fontSize: isPhoneLandscape ? 14 : 16, fontWeight: FontWeight.bold),
             ),
             style: ElevatedButton.styleFrom(
@@ -682,7 +688,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade800),
+              style: TextStyle(fontSize: 13, color: context.textPrimary),
             ),
           ),
         ],
@@ -694,9 +700,9 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
     return Container(
       padding: EdgeInsets.all(isCompact ? 12 : 18),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: context.borderColor),
       ),
       child: Row(
         children: [
@@ -714,13 +720,13 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Need Help or Custom Tour?',
+                  context.tr('catalog.detail.need_help'),
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: isCompact ? 13 : 14),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Our local tour specialists are available 24/7.',
-                  style: TextStyle(fontSize: isCompact ? 11 : 12, color: Colors.grey.shade600),
+                  context.tr('catalog.detail.help_desc'),
+                  style: TextStyle(fontSize: isCompact ? 11 : 12, color: context.textMuted),
                 ),
               ],
             ),
@@ -734,9 +740,9 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
     return Container(
       padding: EdgeInsets.all(isCompact ? 14 : 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: context.borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -746,22 +752,22 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
               Icon(Icons.verified, size: isCompact ? 18 : 20, color: AppTheme.primary),
               const SizedBox(width: 8),
               Text(
-                'Tour Inclusions & Services',
+                context.tr('catalog.detail.inclusions_services'),
                 style: TextStyle(fontSize: isCompact ? 15 : 17, fontWeight: FontWeight.bold),
               ),
             ],
           ),
           SizedBox(height: isCompact ? 10 : 14),
-          _buildInclusionItem(Icons.badge, 'Professional Licensed Tour Guide'),
-          _buildInclusionItem(Icons.restaurant, 'Breakfast & Lunch Sets Included'),
-          _buildInclusionItem(Icons.hotel, 'Hotel Pick-up and Drop-off'),
+          _buildInclusionItem(Icons.badge, context.tr('catalog.detail.incl_guide')),
+          _buildInclusionItem(Icons.restaurant, context.tr('catalog.detail.incl_meals')),
+          _buildInclusionItem(Icons.hotel, context.tr('catalog.detail.incl_pickup')),
           _buildInclusionItem(
             Icons.airport_shuttle,
             pkg.isFamilyTour
-                ? 'Customizable Private Car Selection (Probox, Alphard, Commuter)'
-                : 'Air-Conditioned VIP Coach Transport',
+                ? context.tr('catalog.detail.incl_car_full')
+                : context.tr('catalog.detail.incl_coach'),
           ),
-          _buildInclusionItem(Icons.confirmation_number_outlined, 'All Entrance Fees & Permits Included'),
+          _buildInclusionItem(Icons.confirmation_number_outlined, context.tr('catalog.detail.incl_fees_full')),
         ],
       ),
     );
@@ -771,9 +777,9 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
     return Container(
       padding: EdgeInsets.all(isCompact ? 12 : 16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDF4),
+        color: context.tintBg(Colors.green),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFBBF7D0)),
+        border: Border.all(color: context.tintBorder(Colors.green)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -792,17 +798,17 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Family Tour Vehicle Selection Available',
+                  context.tr('catalog.detail.family_title'),
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: isCompact ? 13 : 14,
-                    color: const Color(0xFF14532D),
+                    color: context.tintText(Colors.green),
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Select your preferred private vehicle during booking (e.g. Probox, Alphard, Commuter) tailored for your family size.',
-                  style: TextStyle(fontSize: isCompact ? 11 : 12, color: const Color(0xFF166534), height: 1.4),
+                  context.tr('catalog.detail.family_desc'),
+                  style: TextStyle(fontSize: isCompact ? 11 : 12, color: context.tintText(Colors.green), height: 1.4),
                 ),
               ],
             ),
@@ -817,9 +823,9 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
       width: double.infinity,
       padding: EdgeInsets.all(isCompact ? 14 : 20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: context.borderColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -829,7 +835,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
               Icon(Icons.map_outlined, size: isCompact ? 18 : 20, color: AppTheme.primary),
               const SizedBox(width: 8),
               Text(
-                'Trip Details & Itinerary',
+                context.tr('catalog.detail.trip_details_itinerary'),
                 style: TextStyle(fontSize: isCompact ? 15 : 17, fontWeight: FontWeight.bold),
               ),
             ],
@@ -838,10 +844,10 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
           Text(
             pkg.detail.trim().isNotEmpty
                 ? pkg.detail
-                : 'Enjoy an unforgettable travel experience with comprehensive sightseeing and comfortable travel arrangements.',
+                : context.tr('catalog.detail.default_desc_wide'),
             style: TextStyle(
               fontSize: isCompact ? 13 : 14,
-              color: Colors.grey.shade800,
+              color: context.textPrimary,
               height: 1.5,
             ),
           ),
@@ -854,7 +860,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
   // MOBILE LAYOUT (< 700px)
   // -------------------------------------------------------------
   Widget _buildMobileLayout(BuildContext context, PackageModel pkg, List<String> photos) {
-    final categoryName = pkg.resolvedCategoryName ?? 'Tour';
+    final categoryName = pkg.resolvedCategoryName ?? context.tr('catalog.detail.tour');
 
     return Scaffold(
       body: CustomScrollView(
@@ -870,7 +876,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                 child: IconButton(
                   icon: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
                   onPressed: () => Navigator.of(context).pop(),
-                  tooltip: 'Back',
+                  tooltip: context.tr('common.back'),
                 ),
               ),
             ),
@@ -883,13 +889,13 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                     color: Colors.amber.shade400,
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.star, size: 14, color: Colors.black87),
-                      SizedBox(width: 4),
+                      const Icon(Icons.star, size: 14, color: Colors.black87),
+                      const SizedBox(width: 4),
                       Text(
-                        'POPULAR',
+                        context.tr('catalog.detail.popular'),
                         style: TextStyle(
                           color: Colors.black87,
                           fontWeight: FontWeight.bold,
@@ -932,7 +938,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                           loadingBuilder: (context, child, loadingProgress) {
                             if (loadingProgress == null) return child;
                             return Container(
-                              color: Colors.grey.shade200,
+                              color: context.borderColor,
                               child: const Center(
                                 child: SizedBox(
                                   width: 32,
@@ -1020,7 +1026,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                             const Icon(Icons.access_time, size: 14, color: AppTheme.primary),
                             const SizedBox(width: 4),
                             Text(
-                              '${pkg.noOfDays} Days Trip',
+                              context.tr('catalog.detail.days_trip', {'days': '${pkg.noOfDays}'}),
                               style: const TextStyle(
                                 color: AppTheme.primary,
                                 fontWeight: FontWeight.bold,
@@ -1053,10 +1059,10 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                   // Title
                   Text(
                     pkg.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
-                      color: AppTheme.textPrimary,
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -1065,16 +1071,16 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.blue.shade50,
+                      color: context.tintBg(Colors.blue),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.blue.shade100),
+                      border: Border.all(color: context.tintBorder(Colors.blue)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Price Per Tourist:',
-                          style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.textPrimary),
+                        Text(
+                          context.tr('catalog.detail.price_per_tourist_colon'),
+                          style: TextStyle(fontWeight: FontWeight.w600, color: context.textPrimary),
                         ),
                         const SizedBox(width: 8),
                         Flexible(
@@ -1098,13 +1104,17 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                   if (pkg.isFamilyTour) ...[
                     const SizedBox(height: 16),
                     _buildFamilyVehicleBanner(),
+                  ] else ...[
+                    _buildExpressBannerIfAvailable(pkg),
                   ],
+
+                  _buildPartnerHotelsSection(pkg),
 
                   const SizedBox(height: 24),
 
                   // Itinerary & Service Details
-                  const Text(
-                    'Trip Details & Services',
+                  Text(
+                    context.tr('catalog.detail.trip_details_services'),
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
@@ -1112,15 +1122,15 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: context.surfaceColor,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.grey.shade200),
+                      border: Border.all(color: context.borderColor),
                     ),
                     child: Text(
-                      pkg.detail.trim().isNotEmpty ? pkg.detail : 'Comprehensive travel itinerary and tour services included.',
+                      pkg.detail.trim().isNotEmpty ? pkg.detail : context.tr('catalog.detail.default_desc_mobile'),
                       style: TextStyle(
                         fontSize: 14,
-                        color: Colors.grey.shade700,
+                        color: context.textMuted,
                         height: 1.6,
                       ),
                     ),
@@ -1129,21 +1139,21 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                   const SizedBox(height: 24),
 
                   // What's Included Card
-                  const Text(
-                    'Tour Inclusions',
+                  Text(
+                    context.tr('catalog.detail.inclusions'),
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
-                  _buildInclusionItem(Icons.badge, 'Professional Licensed Tour Guide'),
-                  _buildInclusionItem(Icons.restaurant, 'Breakfast & Lunch Sets Included'),
-                  _buildInclusionItem(Icons.hotel, 'Hotel Pick-up and Drop-off'),
+                  _buildInclusionItem(Icons.badge, context.tr('catalog.detail.incl_guide')),
+                  _buildInclusionItem(Icons.restaurant, context.tr('catalog.detail.incl_meals')),
+                  _buildInclusionItem(Icons.hotel, context.tr('catalog.detail.incl_pickup')),
                   _buildInclusionItem(
                     Icons.airport_shuttle,
                     pkg.isFamilyTour
-                        ? 'Customizable Private Car Selection'
-                        : 'Air-Conditioned VIP Coach Transport',
+                        ? context.tr('catalog.detail.incl_car_short')
+                        : context.tr('catalog.detail.incl_coach'),
                   ),
-                  _buildInclusionItem(Icons.confirmation_number_outlined, 'All Entrance Fees & Permits'),
+                  _buildInclusionItem(Icons.confirmation_number_outlined, context.tr('catalog.detail.incl_fees_short')),
 
                   const SizedBox(height: 80), // Padding for sticky bottom button
                 ],
@@ -1157,7 +1167,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
       bottomSheet: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.surfaceColor,
           boxShadow: [
             BoxShadow(
               color: Colors.black.withAlpha(20),
@@ -1174,7 +1184,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Total from', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                    Text(context.tr('catalog.detail.total_from'), style: TextStyle(fontSize: 11, color: context.textMuted)),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
@@ -1194,7 +1204,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
               ElevatedButton.icon(
                 onPressed: _handleBookNow,
                 icon: const Icon(Icons.bookmark_add),
-                label: const Text('Book Now'),
+                label: Text(context.tr('catalog.detail.book_now')),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primary,
                   padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
@@ -1203,6 +1213,227 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildExpressBannerIfAvailable(
+    PackageModel pkg, {
+    bool isCompact = false,
+  }) {
+    final dates =
+        ref.watch(tripDatesByPackageProvider(pkg.id)).valueOrNull ?? const [];
+    final hasExpress = dates.any((d) => d.hasExpressSeatMap);
+    if (!hasExpress) return const SizedBox.shrink();
+
+    return Padding(
+      padding: EdgeInsets.only(top: isCompact ? 14 : 18),
+      child: Container(
+        padding: EdgeInsets.all(isCompact ? 12 : 16),
+        decoration: BoxDecoration(
+          color: context.tintBg(Colors.blue),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: context.tintBorder(Colors.blue)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppTheme.primary.withAlpha(25),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                Icons.event_seat_rounded,
+                color: AppTheme.primary,
+                size: isCompact ? 18 : 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.tr('catalog.detail.express_title'),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: isCompact ? 13 : 14,
+                      color: context.isDark ? context.textPrimary : AppTheme.primaryDark,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    context.tr('catalog.detail.express_desc'),
+                    style: TextStyle(
+                      fontSize: isCompact ? 11 : 12,
+                      color: context.textMuted,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPartnerHotelsSection(
+    PackageModel pkg, {
+    bool isCompact = false,
+  }) {
+    final allHotels = ref.watch(hotelsProvider).valueOrNull ?? const <HotelModel>[];
+    final hotels = PackageRepository.filterHotelsForPackage(allHotels, pkg);
+    if (hotels.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: EdgeInsets.only(top: isCompact ? 14 : 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.hotel_outlined,
+                size: isCompact ? 18 : 20,
+                color: AppTheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  context.tr('catalog.detail.partner_hotels', {'count': '${hotels.length}'}),
+                  style: TextStyle(
+                    fontSize: isCompact ? 15 : 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            context.tr('catalog.detail.partner_hotels_hint'),
+            style: TextStyle(fontSize: 12, color: context.textMuted),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 132,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: hotels.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (_, idx) {
+                final h = hotels[idx];
+                final img = h.pictureUrl;
+                return Container(
+                  width: 225,
+                  decoration: BoxDecoration(
+                    color: context.surfaceColor,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: context.borderColor),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 82,
+                        height: double.infinity,
+                        child: img != null && img.isNotEmpty
+                            ? Image.network(
+                                img,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  color: context.subtleFill,
+                                  child: const Icon(
+                                    Icons.hotel_rounded,
+                                    color: AppTheme.primary,
+                                  ),
+                                ),
+                              )
+                            : Container(
+                                color: context.subtleFill,
+                                child: const Icon(
+                                  Icons.hotel_rounded,
+                                  color: AppTheme.primary,
+                                ),
+                              ),
+                      ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                h.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Row(
+                                children: List.generate(
+                                  h.starRating,
+                                  (_) => const Icon(
+                                    Icons.star_rounded,
+                                    size: 12,
+                                    color: Colors.amber,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                h.roomType,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: context.textMuted,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 5),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: h.isIncluded
+                                      ? context.tintBg(Colors.green)
+                                      : AppTheme.primary.withAlpha(20),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  h.isIncluded
+                                      ? context.tr('catalog.detail.included')
+                                      : context.tr('catalog.detail.per_pax', {'price': Formatters.formatCurrency(h.extraPrice)}),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: h.isIncluded
+                                        ? const Color(0xFF028A66)
+                                        : AppTheme.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1217,7 +1448,7 @@ class _PackageDetailScreenState extends ConsumerState<PackageDetailScreen> {
           Expanded(
             child: Text(
               title,
-              style: TextStyle(color: Colors.grey.shade800, fontSize: 13),
+              style: TextStyle(color: context.textPrimary, fontSize: 13),
             ),
           ),
         ],

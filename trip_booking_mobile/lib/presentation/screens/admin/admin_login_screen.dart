@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../state/providers.dart';
+import '../../../state/settings_provider.dart';
 import 'admin_dashboard_screen.dart';
 
 class AdminLoginScreen extends ConsumerStatefulWidget {
@@ -46,7 +47,9 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
       if (mounted) {
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => const AdminDashboardScreen()),
+          MaterialPageRoute(
+          builder: (_) => const AdminModeScope(child: AdminDashboardScreen()),
+        ),
         );
       }
     } on FirebaseAuthException catch (e) {

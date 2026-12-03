@@ -191,7 +191,7 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
         break;
       case 2:
         badgeColor = Colors.red.shade400;
-        badgeText = 'Cancelled';
+        badgeText = b.cancelBy == 'u' ? 'Cancelled by Customer' : 'Cancelled';
         break;
       default:
         badgeColor = Colors.amber.shade700;
@@ -254,6 +254,81 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
               ),
             ],
           ),
+          if (b.hasVehicle || b.hasSelectedSeats) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (b.hasVehicle)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.directions_bus_outlined,
+                        size: 14,
+                        color: AppTheme.primary,
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        b.vehicleName!,
+                        style: TextStyle(
+                          color: Colors.grey.shade800,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                if (b.hasSelectedSeats)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.shade50,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.blue.shade200),
+                    ),
+                    child: Text(
+                      'Seats: ${b.formattedSeats}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryDark,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          if (b.hasHotel) ...[
+            const SizedBox(height: 5),
+            Row(
+              children: [
+                const Icon(
+                  Icons.hotel_outlined,
+                  size: 14,
+                  color: Color(0xFF028A66),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Hotel: ${b.hotelName}${b.hotelRoomType != null ? ' (${b.hotelRoomType})' : ''}',
+                    style: TextStyle(
+                      color: Colors.grey.shade800,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (b.paymentMethod != null && b.paymentMethod!.isNotEmpty) ...[
             const SizedBox(height: 6),
             Row(
@@ -296,6 +371,10 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
         ],
       );
 
+      final advanceColor = b.isFullyPaid
+          ? const Color(0xFF028A66)
+          : (b.isBalanceOverdue ? Colors.red.shade700 : Colors.amber.shade800);
+
       final pricingInfo = Column(
         crossAxisAlignment: isCompact ? CrossAxisAlignment.start : CrossAxisAlignment.end,
         children: [
@@ -303,9 +382,47 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
             Formatters.formatCurrency(b.totalPrice),
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primary),
           ),
-          if (b.carPrice > 0)
+          if (b.isAdvance) ...[
+            const SizedBox(height: 4),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: advanceColor.withAlpha(30),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text(
+                'Advance • ${b.paymentStatusText ?? ''}',
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: advanceColor,
+                ),
+              ),
+            ),
+            const SizedBox(height: 2),
             Text(
-              'Incl. Car: ${Formatters.formatCurrency(b.carPrice)}',
+              'Deposit: ${Formatters.formatCurrency(b.advanceAmount)} • Paid: ${Formatters.formatCurrency(b.paidAmount)}',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+            Text(
+              'Balance: ${Formatters.formatCurrency(b.remainingBalance)}${!b.isFullyPaid && b.balanceDueDate != null ? ' • Due ${Formatters.formatDateString(b.balanceDueDate)}' : ''}',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight:
+                    b.isBalanceOverdue ? FontWeight.bold : FontWeight.normal,
+                color: b.isBalanceOverdue
+                    ? Colors.red.shade700
+                    : Colors.grey.shade600,
+              ),
+            ),
+          ],
+          if (b.carPrice > 0)            Text(
+              'Incl. Vehicle: ${Formatters.formatCurrency(b.carPrice)}',
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            ),
+          if (b.hotelPrice > 0)
+            Text(
+              'Incl. Hotel Upgrade: ${Formatters.formatCurrency(b.hotelPrice)}',
               style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
             ),
           Text(
@@ -415,9 +532,28 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           ),
                         ),
-                        if (b.isPending)
+                        if (b.isAdvance && b.hasBalanceSlip)
+                          OutlinedButton.icon(
+                            onPressed: () => _showBalanceSlipDialog(b),
+                            icon: const Icon(Icons.receipt_outlined, size: 16, color: Colors.orange),
+                            label: const Text('Balance Slip', style: TextStyle(fontSize: 12)),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            ),
+                          ),
+                        if (b.isAdvance && b.isConfirmed && !b.isFullyPaid)
                           ElevatedButton.icon(
-                            onPressed: () async {
+                            onPressed: () => _confirmMarkBalancePaid(b),
+                            icon: const Icon(Icons.payments_outlined, size: 16),
+                            label: const Text('Mark Balance Paid', style: TextStyle(fontSize: 12)),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primary,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            ),
+                          ),
+                        if (b.isPending)
+                          ElevatedButton.icon(                            onPressed: () async {
                               await ref.read(adminBookingsProvider.notifier).confirmBooking(b.id);
                               if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -461,8 +597,123 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
     });
   }
 
-  void _showPaymentSlipDialog(BookingModel b) {
+  void _confirmMarkBalancePaid(BookingModel b) {
     showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Mark Balance as Paid?'),
+        content: Text(
+          'Confirm that you received the remaining ${Formatters.formatCurrency(b.remainingBalance)} for booking #${b.id} ("${b.name}"). The booking will be marked Fully Paid.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Not Yet'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final ok = await ref
+                  .read(adminBookingsProvider.notifier)
+                  .markBalancePaid(b);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? 'Booking #${b.id} marked as Fully Paid.'
+                          : 'Could not update booking #${b.id}.',
+                    ),
+                  ),
+                );
+              }
+            },
+            child: const Text('Yes, Fully Paid'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showBalanceSlipDialog(BookingModel b) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.receipt_outlined, color: AppTheme.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Balance Slip - #${b.id}',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Tourist: ${b.name}',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Balance: ${Formatters.formatCurrency(b.remainingBalance)}',
+                style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                height: 300,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(10),
+                  color: Colors.grey.shade50,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: InteractiveViewer(
+                    minScale: 0.8,
+                    maxScale: 4.0,
+                    child: Image.network(
+                      b.resolvedBalanceSlipUrl!,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const Center(
+                        child: Text('Balance slip could not be loaded'),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          if (b.isConfirmed && !b.isFullyPaid)
+            ElevatedButton.icon(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _confirmMarkBalancePaid(b);
+              },
+              icon: const Icon(Icons.payments_outlined, size: 16),
+              label: const Text('Mark Balance Paid'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showPaymentSlipDialog(BookingModel b) {    showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Row(
@@ -489,7 +740,7 @@ class _AdminBookingsViewState extends ConsumerState<AdminBookingsView> {
               ),
               const SizedBox(height: 4),
               Text(
-                'Amount: ${Formatters.formatCurrency(b.totalPrice)}'
+                '${b.isAdvance ? 'Deposit' : 'Amount'}: ${Formatters.formatCurrency(b.amountDueNow)}'
                 '${b.paymentMethod != null && b.paymentMethod!.isNotEmpty ? ' • ${b.paymentMethod}' : ''}',
                 style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
               ),
